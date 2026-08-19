@@ -75,7 +75,7 @@ const API = (() => {
       return data;
     } catch (err) {
       if (err instanceof APIError) throw err;
-      throw new APIError('Network error - ' + err.message, 0);
+      throw new APIError('Network error', 0, { network: true });
     }
   }
 

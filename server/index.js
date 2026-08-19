@@ -79,19 +79,20 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '1mb' }));
-app.use(express.static(path.join(__dirname, '../frontend'), {
-  maxAge: 0,
-  etag: true,
-  setHeaders: (res, path) => {
-    if (/\.(png|jpg|jpeg|gif|svg|ico|webp|woff2?|ttf|eot)$/i.test(path)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
-    } else if (/\.(js|css)$/i.test(path)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=86400');
-    } else {
-      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    }
-  }
+
+// Web sürümü tamamen kapalı — oyun SADECE mobil uygulama (APK/AAB) içinden oynanır.
+// Görseller (assets) API yanıtlarında ve push bildirim ikonlarında kullanıldığı için servis edilir.
+app.use('/assets', express.static(path.join(__dirname, '../frontend/assets'), {
+  maxAge: '7d',
+  etag: true
 }));
+
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/assets')) {
+    return res.status(403).type('text/plain').send('SeaPirates is a mobile app. Please download it from the app store.');
+  }
+  next();
+});
 
 const { standardRateLimiter, createApiRateLimiter } = require('./middleware/rateLimiter');
 

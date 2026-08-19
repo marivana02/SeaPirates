@@ -467,3 +467,33 @@
   s.async = false;
   document.body.appendChild(s);
 })();
+
+/* ─── TABLET ORANTILI ÖLÇEK — 430px tasarımı geniş ekranlara ölçekler ─── */
+(function () {
+  'use strict';
+  function applyScale() {
+    var w = window.innerWidth;
+    if (w < 560) return;
+    var z = Math.min(2.6, w / 430);
+    if (z < 1.05) return;
+    var els = document.querySelectorAll('.page, .frame, .outcome');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      el.style.zoom = z;
+      var cs = getComputedStyle(el);
+      var h = parseFloat(cs.height);
+      if (!isNaN(h) && h > 0 && cs.height !== 'auto') {
+        el.style.height = (h / z) + 'px';
+      }
+      var mh = parseFloat(cs.minHeight);
+      if (!isNaN(mh) && mh > 0 && cs.minHeight !== 'auto') {
+        el.style.minHeight = (mh / z) + 'px';
+      }
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', applyScale);
+  } else {
+    applyScale();
+  }
+})();

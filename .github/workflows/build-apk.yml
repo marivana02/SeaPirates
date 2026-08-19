@@ -147,6 +147,16 @@ jobs:
           cd frontend
           npx cap sync android
 
+      - name: Apply custom MainActivity (autofill blocking)
+        run: |
+          if [ -f "frontend/native/MainActivity.java" ]; then
+            MAIN_ACTIVITY=$(find frontend/android -name "MainActivity.java" | head -1)
+            cp frontend/native/MainActivity.java "$MAIN_ACTIVITY"
+            echo "Applied custom MainActivity → autofill disabled"
+          else
+            echo "frontend/native/MainActivity.java not found, skipping"
+          fi
+
       - name: Disable WebView state restoration (APK kill = fresh start)
         run: |
           MAIN_ACTIVITY=$(find frontend/android -name "MainActivity.java" | head -1)
@@ -168,12 +178,12 @@ jobs:
             sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$MANIFEST"
           fi
 
-      - name: Set version 1.0.3
+      - name: Set version 1.0.4
         run: |
           BG="frontend/android/app/build.gradle"
           if [ -f "$BG" ]; then
-            sed -i 's/versionCode [0-9]*/versionCode 4/' "$BG"
-            sed -i 's/versionName "[^"]*"/versionName "1.0.3"/' "$BG"
+            sed -i 's/versionCode [0-9]*/versionCode 5/' "$BG"
+            sed -i 's/versionName "[^"]*"/versionName "1.0.4"/' "$BG"
             echo "build.gradle: $(grep -E 'version(Name|Code)' $BG)"
           else
             echo "WARNING: app/build.gradle not found"

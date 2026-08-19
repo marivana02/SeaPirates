@@ -122,7 +122,7 @@ window.goTo = window.goTo || function(url) { if (url && url !== '#') { sessionSt
 window.showAlert = window.showAlert || function(msg) { alert(msg); };
   </script>
   <script src="js/lang.js?v=2"></script>
-  <script src="transition.js?v=11"></script>
+  <script src="transition.js?v=12"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
@@ -538,9 +538,9 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
 
         <div class="field">
           <span class="field-icon">🔒</span>
-          <input type="text" id="l-pass" placeholder="Password" data-i18n-placeholder="password_label" style="-webkit-text-security:disc;"/>
+          <input type="text" id="l-pw" class="pw-mask" placeholder="Password" data-i18n-placeholder="password_label" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" data-form-type="other"/>
         </div>
-        <span class="err" id="l-pass-err" data-i18n="login_error_fields">Password is required.</span>
+        <span class="err" id="l-pw-err" data-i18n="login_error_fields">Password is required.</span>
 
         <div class="meta-row">
           <label class="remember">
@@ -575,7 +575,7 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
 
         <div class="field">
           <span class="field-icon">🔒</span>
-          <input type="text" id="r-pass" placeholder="Password (min. 6 chars)" data-i18n-placeholder="password_placeholder" style="-webkit-text-security:disc;" oninput="checkStrength(this.value)"/>
+          <input type="text" id="r-pw1" class="pw-mask" placeholder="Password (min. 6 chars)" data-i18n-placeholder="password_placeholder" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" data-form-type="other" oninput="checkStrength(pwValue('r-pw1'))"/>
         </div>
         <span class="err" id="r-pass-err" data-i18n="reg_error_password">Password must be at least 6 characters.</span>
 
@@ -589,7 +589,7 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
 
         <div class="field">
           <span class="field-icon">🔐</span>
-          <input type="text" id="r-pass2" placeholder="Confirm password" data-i18n-placeholder="repassword_placeholder" style="-webkit-text-security:disc;"/>
+          <input type="text" id="r-pw2" class="pw-mask" placeholder="Confirm password" data-i18n-placeholder="repassword_placeholder" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" data-form-type="other"/>
         </div>
         <span class="err" id="r-pass2-err" data-i18n="reg_error_pass2">Passwords do not match.</span>
 
@@ -612,7 +612,7 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
     <div class="bottom-note">
       <a href="#" onclick="openModal('privacy'); return false;"><span data-i18n="bottom_privacy" data-i18n-text>Privacy Policy</span></a> &nbsp;·&nbsp;
       <a href="#" onclick="openModal('terms'); return false;"><span data-i18n="bottom_terms" data-i18n-text>Terms of Service</span></a><br/>
-      <span style="margin-top:5px;display:block;">SeaPirates v1.0 © 2026</span>
+      <span style="margin-top:5px;display:block;">SeaPirates v1.0.4 © 2026</span>
     </div>
 
   </div>
@@ -656,6 +656,7 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
         document.getElementById('tab-'+id).classList.toggle('active', id===t);
         document.getElementById('panel-'+id).classList.toggle('active', id===t);
       });
+      document.querySelectorAll('.pw-mask').forEach(el=>{pwStore[el.id]='';el.value='';});
       clearErrs();
     }
 
@@ -683,6 +684,55 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       if(v&&!/^[a-zA-Z0-9_]{5,12}$/.test(v)) showErr('r-user-err', t('reg_error_username'));
       else hideErr('r-user-err');
     }
+
+    /* ── PASSWORD MASK (gerçek değer input'ta ASLA bulunmaz → autofill algılamaz) ── */
+    const pwStore = {};
+    function pwValue(id){ return pwStore[id] || ''; }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      document.querySelectorAll('.pw-mask').forEach(el => {
+        const id = el.id;
+        pwStore[id] = '';
+        el.setAttribute('readonly', '');
+        el.addEventListener('focus', function() {
+          el.removeAttribute('readonly');
+        });
+        el.addEventListener('keydown', function(e) {
+          const pos = el.selectionStart || 0;
+          let real = pwStore[id] || '';
+          if (e.key === 'Backspace') {
+            e.preventDefault();
+            if (pos === 0) return;
+            real = real.slice(0, pos - 1) + real.slice(pos);
+          } else if (e.key === 'Delete') {
+            e.preventDefault();
+            real = real.slice(0, pos) + real.slice(pos + 1);
+          } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+            e.preventDefault();
+            real = real.slice(0, pos) + e.key + real.slice(pos);
+          } else if (e.key === 'Enter') {
+            return;
+          } else {
+            return;
+          }
+          pwStore[id] = real;
+          el.value = '•'.repeat(real.length);
+          const np = (e.key === 'Backspace') ? pos - 1 : (e.key === 'Delete') ? pos : pos + 1;
+          el.setSelectionRange(np, np);
+          if (id === 'r-pw1') checkStrength(real);
+        });
+        el.addEventListener('paste', function(e) {
+          e.preventDefault();
+          const text = (e.clipboardData || window.clipboardData).getData('text');
+          const pos = el.selectionStart || 0;
+          const real = (pwStore[id] || '');
+          pwStore[id] = real.slice(0, pos) + text + real.slice(pos);
+          el.value = '•'.repeat(pwStore[id].length);
+          el.setSelectionRange(pos + text.length, pos + text.length);
+          if (id === 'r-pw1') checkStrength(pwStore[id]);
+        });
+      });
+    });
 
     /* ── PASSWORD STRENGTH ── */
     function checkStrength(v){
@@ -713,7 +763,7 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       clearErrs();
       clearFormMsg();
       const username=document.getElementById('l-user').value.trim();
-      const password=document.getElementById('l-pass').value;
+      const password=pwValue('l-pw');
       const remember=document.getElementById('remember').checked;
       if(!username){showErr('l-user-err');return;}
       if(!password){showErr('l-pass-err');return;}
@@ -742,6 +792,8 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
             banMsg += '\n📅 ' + t('ban_date_label') + ' ' + banned.toLocaleDateString() + ' ' + banned.toLocaleTimeString();
           }
           showFormMsg(banMsg, 'err');
+        } else if (err.data && err.data.network) {
+          showFormMsg('📡 ' + t('connection_failed'), 'err');
         } else {
           const detail = err.message + ' (status:' + err.status + ')';
           showFormMsg(detail || t('connection_failed'), 'err');
@@ -756,8 +808,8 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       clearFormMsg();
       const username=document.getElementById('r-user').value.trim();
       const email=document.getElementById('r-email').value.trim();
-      const password=document.getElementById('r-pass').value;
-      const pass2=document.getElementById('r-pass2').value;
+      const password=pwValue('r-pw1');
+      const pass2=pwValue('r-pw2');
       const terms=document.getElementById('terms').checked;
       let ok=true;
       if(!username||!/^[a-zA-Z0-9_]{5,12}$/.test(username)){showErr('r-user-err');ok=false;}
@@ -776,6 +828,8 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       } catch (err) {
         if (err.status === 403 && err.message === 'err_device_banned') {
           showFormMsg('🚫 This device is banned. Registration not allowed.', 'err');
+        } else if (err.data && err.data.network) {
+          showFormMsg('📡 ' + t('connection_failed'), 'err');
         } else {
           const detail = err.message + ' (status:' + err.status + ')';
           showFormMsg(detail || t('connection_failed'), 'err');
