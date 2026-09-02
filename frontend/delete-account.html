@@ -40,7 +40,7 @@ input:focus { outline: none; border-color: #4a7aff; }
     </div>
     <div class="form-group">
       <label for="password" id="lbl-password">Password</label>
-      <input type="text" id="del-pw" class="pw-mask" required autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" data-form-type="other">
+      <input type="password" id="del-pw" name="pw_del" class="pw-mask" required autocomplete="off" autocapitalize="none" spellcheck="false" data-form-type="other">
     </div>
     <button type="submit" class="btn" id="btn-submit">DELETE MY ACCOUNT</button>
     <div class="error" id="error-msg"></div>
@@ -76,44 +76,19 @@ const LANG = {
 let currentLang = 'en';
 const API_URL = (window.__API_URL__ || window.location.origin) + '/api/auth';
 
-/* ── PASSWORD MASK (autofill engeli: gerçek değer input'ta bulunmaz) ── */
-const pwStore = {};
-function pwValue(id){ return pwStore[id] || ''; }
+/* ── PASSWORD FIELD: native type=password maskeleme + autofill engeli ── */
+function pwValue(id){ const el=document.getElementById(id); return el ? el.value : ''; }
 
 document.addEventListener('DOMContentLoaded', function() {
   const el = document.getElementById('del-pw');
-  pwStore['del-pw'] = '';
+  if (!el) return;
   el.setAttribute('readonly', '');
-  el.addEventListener('focus', function() { el.removeAttribute('readonly'); });
-  el.addEventListener('keydown', function(e) {
-    const pos = el.selectionStart || 0;
-    let real = pwStore['del-pw'] || '';
-    if (e.key === 'Backspace') {
-      e.preventDefault();
-      if (pos === 0) return;
-      real = real.slice(0, pos - 1) + real.slice(pos);
-    } else if (e.key === 'Delete') {
-      e.preventDefault();
-      real = real.slice(0, pos) + real.slice(pos + 1);
-    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault();
-      real = real.slice(0, pos) + e.key + real.slice(pos);
-    } else {
-      return;
-    }
-    pwStore['del-pw'] = real;
-    el.value = '•'.repeat(real.length);
-    const np = (e.key === 'Backspace') ? pos - 1 : (e.key === 'Delete') ? pos : pos + 1;
-    el.setSelectionRange(np, np);
+  el.addEventListener('focus', function() {
+    el.removeAttribute('readonly');
+    el.setAttribute('autocomplete', 'off');
   });
-  el.addEventListener('paste', function(e) {
-    e.preventDefault();
-    const text = (e.clipboardData || window.clipboardData).getData('text');
-    const pos = el.selectionStart || 0;
-    const real = pwStore['del-pw'] || '';
-    pwStore['del-pw'] = real.slice(0, pos) + text + real.slice(pos);
-    el.value = '•'.repeat(pwStore['del-pw'].length);
-    el.setSelectionRange(pos + text.length, pos + text.length);
+  el.addEventListener('blur', function() {
+    el.setAttribute('readonly', '');
   });
 });
 
