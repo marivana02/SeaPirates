@@ -90,6 +90,10 @@
     .badge-vip { background: #9b59b6; color: #fff; }
     .badge-ok { background: rgba(46,204,113,0.2); color: var(--success); }
     .badge-expired { background: rgba(231,76,60,0.2); color: var(--danger); }
+    .badge-info { background: rgba(93,173,226,0.2); color: #5dade2; }
+    .badge-warn { background: rgba(243,156,18,0.2); color: var(--warn); }
+    .badge-danger { background: rgba(231,76,60,0.2); color: var(--danger); }
+    tr.clickable { cursor: pointer; }
     .pagination { display: flex; gap: 5px; align-items: center; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
     .pagination span { font-size: 0.7rem; color: var(--txt-m); }
     .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.75rem; }
@@ -237,6 +241,7 @@ function switchTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
   if (name === 'logs') loadLogs();
+  if (name === 'players') searchPlayers(currentPage);
 }
 
 let currentPage = 1, currentSearch = '';
@@ -244,7 +249,8 @@ let currentPage = 1, currentSearch = '';
 function searchPlayers(page = 1) {
   currentPage = page;
   currentSearch = document.getElementById('playerSearch').value.trim();
-  api('/players?search=' + encodeURIComponent(currentSearch) + '&page=' + page + '&limit=50').then(data => {
+  document.getElementById('playerList').innerHTML = '<div class="card" style="text-align:center;color:var(--txt-m);padding:20px;">⏳ Yükleniyor...</div>';
+  api('/players?search=' + encodeURIComponent(currentSearch) + '&page=' + page + '&limit=100').then(data => {
     if (data.error) { status(data.error, 'error'); return; }
     renderPlayerList(data);
   }).catch(e => status(t('admin_connection_error'), 'error'));
@@ -270,14 +276,14 @@ function renderPlayerList(data) {
     if (isBanned) statusBadges.push('<span class="badge badge-banned">' + t('admin_badge_banned') + '</span>');
     if (isVip) statusBadges.push('<span class="badge badge-vip">' + t('admin_badge_vip') + '</span>');
     if (statusBadges.length === 0) statusBadges.push('<span class="badge badge-ok">' + t('admin_badge_ok') + '</span>');
-    html += `<tr>
+    html += `<tr class="clickable" onclick="viewPlayer(${p.id})">
       <td>${p.id}</td>
       <td>${esc(p.username)}</td>
       <td>${esc(p.display_name || '-')}</td>
       <td>${p.level}</td>
       <td>${statusBadges.join(' ')}</td>
-      <td class="truncate" title="${esc(p.email)}">${esc(p.email)}</td>
-      <td><button class="btn btn-sm" onclick="viewPlayer(${p.id})">&#128065;</button></td>
+      <td class="truncate" title="${esc(p.email)}">${esc(p.email)} <span class="copy-btn" onclick="copyText('${esc(p.email).replace(/'/g, "\\'")}')" title="Kopyala">&#128203;</span></td>
+      <td><button class="btn btn-sm" onclick="event.stopPropagation();viewPlayer(${p.id})">&#128065;</button></td>
     </tr>`;
   }
 
@@ -314,10 +320,10 @@ function showPlayerModal(player, logs) {
 
   let html = '<div class="detail-grid">';
   const fields = [
-    ['ID', player.id],
+    ['ID', player.id + ` <span class="copy-btn" onclick="copyText('${player.id}')" title="Kopyala">&#128203;</span>`],
     ['Username', player.username],
     ['Display Name', player.display_name || '-'],
-    ['Email', player.email],
+    ['Email', (player.email || '-') + ` <span class="copy-btn" onclick="copyText('${esc(player.email||'').replace(/'/g, "\\'")}')" title="Kopyala">&#128203;</span>`],
     ['Level', player.level],
     ['Ship Level', player.ship_level],
     ['Gold', fmt(player.gold)],
@@ -388,7 +394,7 @@ function showPlayerModal(player, logs) {
     for (const l of logs) {
       let details = l.details;
       try { const d = JSON.parse(l.details); details = JSON.stringify(d); } catch(e) {}
-      html += `<tr><td>${l.id}</td><td><span class="badge badge-ok">${esc(l.action_type)}</span></td><td title="${esc(details)}">${esc(details.length > 60 ? details.slice(0,60)+'...' : details)}</td><td>${esc(l.ip || '-')}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>`;
+      html += `<tr><td>${l.id}</td><td>${logTypeBadge(l.action_type)}</td><td title="${esc(details)}">${esc(details.length > 60 ? details.slice(0,60)+'...' : details)}</td><td>${esc(l.ip || '-')}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>`;
     }
     html += '</tbody></table></div>';
   }
@@ -478,10 +484,25 @@ function closeModal() {
   document.getElementById('playerModal').style.display = 'none';
 }
 
+function logBadge(cls, label) {
+  return '<span class="badge ' + cls + '">' + esc(label) + '</span>';
+}
+function logTypeBadge(type) {
+  switch (type) {
+    case 'admin_ban': return logBadge('badge-danger', type);
+    case 'admin_unban': return logBadge('badge-ok', type);
+    case 'admin_vip': return logBadge('badge-vip', type);
+    case 'login': return logBadge('badge-info', type);
+    case 'register': return logBadge('badge-warn', type);
+    default: return logBadge('badge-ok', type);
+  }
+}
+
 // Logs
 function loadLogs(page = 1) {
   const type = document.getElementById('logTypeFilter').value;
   const url = '/logs?page=' + page + '&limit=100' + (type ? '&type=' + encodeURIComponent(type) : '');
+  document.getElementById('logsList').innerHTML = '<div class="card" style="text-align:center;color:var(--txt-m);padding:20px;">⏳ Yükleniyor...</div>';
   api(url).then(data => {
     if (data.error) { status(data.error, 'error'); return; }
     renderLogs(data);
@@ -499,7 +520,7 @@ function renderLogs(data) {
   for (const l of data.logs) {
     let details = l.details;
     try { const d = JSON.parse(l.details); details = JSON.stringify(d); } catch(e) {}
-    html += `<tr><td>${l.id}</td><td>${esc(l.username || '-')} (${l.player_id})</td><td><span class="badge badge-ok">${esc(l.action_type)}</span></td><td title="${esc(details)}">${esc(details.length > 80 ? details.slice(0,80)+'...' : details)}</td><td>${esc(l.ip || '-')}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>`;
+    html += `<tr><td>${l.id}</td><td>${esc(l.username || '-')} (${l.player_id})</td><td>${logTypeBadge(l.action_type)}</td><td title="${esc(details)}">${esc(details.length > 80 ? details.slice(0,80)+'...' : details)}</td><td>${esc(l.ip || '-')}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>`;
   }
   html += '</tbody></table></div>';
 
@@ -528,11 +549,33 @@ function fmt(n) {
 
 // Init
 loadLogs();
+searchPlayers(1);
 
 // Close modal on backdrop click
 document.getElementById('playerModal').addEventListener('click', function(e) {
   if (e.target === this) closeModal();
 });
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeModal();
+});
+
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => status('✅ Kopyalandı: ' + text.slice(0, 24), 'success')).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); status('✅ Kopyalandı: ' + text.slice(0, 24), 'success'); } catch (e) {}
+  document.body.removeChild(ta);
+}
 </script>
 </body>
 </html>
