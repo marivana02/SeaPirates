@@ -13,8 +13,9 @@ module.exports = async (req, res, next) => {
         req.player = decoded;
 
         try {
+            // Tek sorgu: admin/ban/oturum sayacı (eskiden 2 ayrı sorguydu)
             const userRes = await pool.query(
-                'SELECT is_admin, is_banned, ban_expires_at FROM players WHERE id = $1',
+                'SELECT is_admin, is_banned, ban_expires_at, session_counter FROM players WHERE id = $1',
                 [decoded.id]
             );
             if (userRes.rows.length === 0) {
@@ -35,24 +36,21 @@ module.exports = async (req, res, next) => {
                 }
             }
 
+            const dbCounter = user.session_counter;
+            if (dbCounter !== null && dbCounter !== undefined && decoded.session_counter !== undefined && decoded.session_counter !== dbCounter) {
+                return res.status(401).json({ error: 'err_session_expired' });
+            }
+
             const deviceId = req.headers['x-device-id'];
             if (deviceId) {
+                // @> operatörü GIN index kullanabilir (migration 035); "= ANY()" her istekte tüm tabloyu tarıyordu
                 const bannedDevice = await pool.query(
-                    'SELECT 1 FROM players WHERE $1 = ANY(banned_devices) LIMIT 1',
-                    [deviceId]
+                    'SELECT 1 FROM players WHERE banned_devices @> ARRAY[$1]::text[] LIMIT 1',
+                    [String(deviceId).slice(0, 255)]
                 );
                 if (bannedDevice.rows.length > 0) {
                     return res.status(403).json({ error: 'err_device_banned' });
                 }
-            }
-
-            const scRes = await pool.query(
-                'SELECT session_counter FROM players WHERE id = $1',
-                [decoded.id]
-            ).catch(() => ({ rows: [{ session_counter: null }] }));
-            const dbCounter = scRes.rows[0]?.session_counter;
-            if (dbCounter !== null && dbCounter !== undefined && decoded.session_counter !== undefined && decoded.session_counter !== dbCounter) {
-                return res.status(401).json({ error: 'err_session_expired' });
             }
         } catch (dbErr) {
             console.error('Auth check error:', dbErr.message);

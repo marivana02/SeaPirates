@@ -3,11 +3,7 @@ const router = express.Router();
 const pool = require('../../config/db');
 const authMiddleware = require('../../middleware/auth');
 const { getPvPRank } = require('../../helpers/pvpRank');
-
-function getLocalDateStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+const { getLocalDateString } = require('../../helpers/date');
 
 router.get('/pvp/status', authMiddleware, async (req, res) => {
   const playerId = req.player.id;
@@ -19,7 +15,7 @@ router.get('/pvp/status', authMiddleware, async (req, res) => {
     if (pRes.rows.length === 0) return res.status(404).json({ error: 'Player not found.' });
     
     let p = pRes.rows[0];
-    const todayStr = getLocalDateStr();
+    const todayStr = getLocalDateString();
     let changesLeft = p.pvp_changes_left;
     
     const resetDateStr = p.last_pvp_reset || '';
@@ -38,7 +34,7 @@ router.get('/pvp/status', authMiddleware, async (req, res) => {
     while (true) {
       if (targetId === null) {
         const rangeRes = await pool.query(
-          `SELECT id FROM players WHERE id != $1 AND level BETWEEN $2 AND $3 ORDER BY RANDOM() LIMIT 1`,
+          `SELECT id FROM players WHERE id != $1 AND (is_banned IS FALSE OR is_banned IS NULL) AND level BETWEEN $2 AND $3 ORDER BY RANDOM() LIMIT 1`,
           [playerId, Math.max(1, p.level - 3), p.level + 3]
         );
 
@@ -46,7 +42,7 @@ router.get('/pvp/status', authMiddleware, async (req, res) => {
           targetId = rangeRes.rows[0].id;
         } else {
           const anyRes = await pool.query(
-            `SELECT id FROM players WHERE id != $1 ORDER BY RANDOM() LIMIT 1`,
+            `SELECT id FROM players WHERE id != $1 AND (is_banned IS FALSE OR is_banned IS NULL) ORDER BY RANDOM() LIMIT 1`,
             [playerId]
           );
           if (anyRes.rows.length > 0) {
@@ -76,11 +72,12 @@ router.get('/pvp/status', authMiddleware, async (req, res) => {
       }
 
       const tRes = await pool.query(
-        'SELECT id, username, display_name, level, max_hp, ship_level, active_design, visual_ship_level FROM players WHERE id = $1',
+        'SELECT id, username, display_name, level, max_hp, ship_level, active_design, visual_ship_level, is_banned, ban_expires_at FROM players WHERE id = $1',
         [targetId]
       );
 
-      if (tRes.rows.length === 0) {
+      const isTargetBanned = tRes.rows.length > 0 && tRes.rows[0].is_banned && (!tRes.rows[0].ban_expires_at || new Date(tRes.rows[0].ban_expires_at) > new Date());
+      if (tRes.rows.length === 0 || isTargetBanned) {
         await pool.query('UPDATE players SET pvp_target_id = NULL WHERE id = $1', [playerId]);
         targetId = null;
         continue;
@@ -143,7 +140,7 @@ router.post('/pvp/change', authMiddleware, async (req, res) => {
     if (pRes.rows.length === 0) return res.status(404).json({ error: 'Player not found.' });
     
     let p = pRes.rows[0];
-    const todayStr = getLocalDateStr();
+    const todayStr = getLocalDateString();
     let changesLeft = p.pvp_changes_left;
     
     const resetDateStr = p.last_pvp_reset || '';
@@ -156,7 +153,7 @@ router.post('/pvp/change', authMiddleware, async (req, res) => {
     }
     
     const rangeRes = await pool.query(
-      `SELECT id FROM players WHERE id != $1 AND level BETWEEN $2 AND $3 ORDER BY RANDOM() LIMIT 1`,
+      `SELECT id FROM players WHERE id != $1 AND (is_banned IS FALSE OR is_banned IS NULL) AND level BETWEEN $2 AND $3 ORDER BY RANDOM() LIMIT 1`,
       [playerId, Math.max(1, p.level - 3), p.level + 3]
     );
     
@@ -165,7 +162,7 @@ router.post('/pvp/change', authMiddleware, async (req, res) => {
       targetId = rangeRes.rows[0].id;
     } else {
       const anyRes = await pool.query(
-        `SELECT id FROM players WHERE id != $1 ORDER BY RANDOM() LIMIT 1`,
+        `SELECT id FROM players WHERE id != $1 AND (is_banned IS FALSE OR is_banned IS NULL) ORDER BY RANDOM() LIMIT 1`,
         [playerId]
       );
       if (anyRes.rows.length > 0) {

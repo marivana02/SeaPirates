@@ -7,8 +7,11 @@ const { upsertAmmo } = require('../../helpers/rewards');
 const QUESTS = require('../../config/questsData');
 
 const GLITTER_CONFIG = {
-  HOURLY_LIMIT: 200,
+  HOURLY_LIMIT: 100,
   HISTORY_CLEANUP_MS: 1800000,
+  MIN_INTERVAL_MS: 400,   // iki toplama arası en az
+  WINDOW_MS: 10000,       // kayan pencere
+  MAX_PER_WINDOW: 8,      // pencere başına en fazla toplama (meşru maks ~7)
 };
 
 const glitterClickHistory = new Map();
@@ -53,7 +56,18 @@ router.post('/glitter/collect', authMiddleware, async (req, res) => {
   const currentHour = Math.floor(now / 3600000);
 
   const history = glitterClickHistory.get(playerId) || [];
-  const lastClick = history.length > 0 ? history[history.length - 1].timestamp : 0;
+
+  // Sunucu tarafı oto-tıklama koruması (frontend 'err_glitter_too_fast'i sessizce yok sayar).
+  // Ekranda en fazla 3 glitter, 2-3.5 sn'de bir spawn -> gerçek oyuncu bu sınırlara takılmaz.
+  const last = history.length > 0 ? history[history.length - 1].timestamp : 0;
+  const recentCount = history.filter(h => now - h.timestamp < GLITTER_CONFIG.WINDOW_MS).length;
+  if (now - last < GLITTER_CONFIG.MIN_INTERVAL_MS || recentCount >= GLITTER_CONFIG.MAX_PER_WINDOW) {
+    return res.status(429).json({ error: 'err_glitter_too_fast' });
+  }
+  // Await'lerden ÖNCE kaydet ki paralel istekler de sayılsın
+  history.push({ timestamp: now, x: clickX, y: clickY, mouseDelta });
+  if (history.length > 15) history.shift();
+  glitterClickHistory.set(playerId, history);
 
   try {
     const roll = Math.floor(Math.random() * 100);
@@ -98,7 +112,7 @@ router.post('/glitter/collect', authMiddleware, async (req, res) => {
 
       if (upRes.rowCount === 0) {
         await glitterClient.query('ROLLBACK');
-        return res.status(429).json({ error: 'err_glitter_hourly_limit', remaining: 0 });
+        return res.status(429).json({ error: 'err_glitter_hourly_limit', remaining: 0, glitterLimit: GLITTER_CONFIG.HOURLY_LIMIT });
       }
 
       // Ammo ödülünü de transaction içinde ver
@@ -166,10 +180,6 @@ router.post('/glitter/collect', authMiddleware, async (req, res) => {
 
     const xpNext = await getNextLevelXp(pool, newLevel);
 
-    history.push({ timestamp: now, x: clickX, y: clickY, mouseDelta });
-    if (history.length > 15) history.shift();
-    glitterClickHistory.set(playerId, history);
-
     res.json({
       message: 'Glitter collected successfully!',
       rewards: {
@@ -186,6 +196,7 @@ router.post('/glitter/collect', authMiddleware, async (req, res) => {
         xpNext: xpNext
       },
       glitterRemaining: remaining,
+      glitterLimit: GLITTER_CONFIG.HOURLY_LIMIT,
       leveledUp,
       newLevel
     });

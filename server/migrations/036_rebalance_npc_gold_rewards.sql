@@ -1,0 +1,50 @@
+-- Up
+-- NPC altın ödüllerini gülle maliyetini karşılayıp net kâr bırakacak şekilde güncelle
+UPDATE npcs SET gold = 450   WHERE map_level = 1  AND npc_tier = 1;
+UPDATE npcs SET gold = 950   WHERE map_level = 1  AND npc_tier = 2;
+UPDATE npcs SET gold = 1900  WHERE map_level = 1  AND npc_tier = 3;
+UPDATE npcs SET gold = 950   WHERE map_level = 2  AND npc_tier = 1;
+UPDATE npcs SET gold = 1900  WHERE map_level = 2  AND npc_tier = 2;
+UPDATE npcs SET gold = 3800  WHERE map_level = 2  AND npc_tier = 3;
+UPDATE npcs SET gold = 1850  WHERE map_level = 3  AND npc_tier = 1;
+UPDATE npcs SET gold = 3700  WHERE map_level = 3  AND npc_tier = 2;
+UPDATE npcs SET gold = 7200  WHERE map_level = 3  AND npc_tier = 3;
+UPDATE npcs SET gold = 2900  WHERE map_level = 4  AND npc_tier = 1;
+UPDATE npcs SET gold = 5800  WHERE map_level = 4  AND npc_tier = 2;
+UPDATE npcs SET gold = 4300  WHERE map_level = 5  AND npc_tier = 1;
+UPDATE npcs SET gold = 8600  WHERE map_level = 5  AND npc_tier = 2;
+UPDATE npcs SET gold = 6400  WHERE map_level = 6  AND npc_tier = 1;
+UPDATE npcs SET gold = 11800 WHERE map_level = 6  AND npc_tier = 2;
+UPDATE npcs SET gold = 8900  WHERE map_level = 7  AND npc_tier = 1;
+UPDATE npcs SET gold = 17800 WHERE map_level = 7  AND npc_tier = 2;
+UPDATE npcs SET gold = 12500 WHERE map_level = 8  AND npc_tier = 1;
+UPDATE npcs SET gold = 23000 WHERE map_level = 8  AND npc_tier = 2;
+UPDATE npcs SET gold = 16000 WHERE map_level = 9  AND npc_tier = 1;
+UPDATE npcs SET gold = 30000 WHERE map_level = 9  AND npc_tier = 2;
+UPDATE npcs SET gold = 21500 WHERE map_level = 10 AND npc_tier = 1;
+UPDATE npcs SET gold = 39000 WHERE map_level = 10 AND npc_tier = 2;
+
+-- Down
+UPDATE npcs SET gold = 180  WHERE map_level = 1  AND npc_tier = 1;
+UPDATE npcs SET gold = 320  WHERE map_level = 1  AND npc_tier = 2;
+UPDATE npcs SET gold = 550  WHERE map_level = 1  AND npc_tier = 3;
+UPDATE npcs SET gold = 280  WHERE map_level = 2  AND npc_tier = 1;
+UPDATE npcs SET gold = 500  WHERE map_level = 2  AND npc_tier = 2;
+UPDATE npcs SET gold = 850  WHERE map_level = 2  AND npc_tier = 3;
+UPDATE npcs SET gold = 400  WHERE map_level = 3  AND npc_tier = 1;
+UPDATE npcs SET gold = 720  WHERE map_level = 3  AND npc_tier = 2;
+UPDATE npcs SET gold = 1200 WHERE map_level = 3  AND npc_tier = 3;
+UPDATE npcs SET gold = 620  WHERE map_level = 4  AND npc_tier = 1;
+UPDATE npcs SET gold = 1100 WHERE map_level = 4  AND npc_tier = 2;
+UPDATE npcs SET gold = 920  WHERE map_level = 5  AND npc_tier = 1;
+UPDATE npcs SET gold = 1650 WHERE map_level = 5  AND npc_tier = 2;
+UPDATE npcs SET gold = 1150 WHERE map_level = 6  AND npc_tier = 1;
+UPDATE npcs SET gold = 2050 WHERE map_level = 6  AND npc_tier = 2;
+UPDATE npcs SET gold = 1600 WHERE map_level = 7  AND npc_tier = 1;
+UPDATE npcs SET gold = 2850 WHERE map_level = 7  AND npc_tier = 2;
+UPDATE npcs SET gold = 2000 WHERE map_level = 8  AND npc_tier = 1;
+UPDATE npcs SET gold = 3600 WHERE map_level = 8  AND npc_tier = 2;
+UPDATE npcs SET gold = 2450 WHERE map_level = 9  AND npc_tier = 1;
+UPDATE npcs SET gold = 4350 WHERE map_level = 9  AND npc_tier = 2;
+UPDATE npcs SET gold = 3000 WHERE map_level = 10 AND npc_tier = 1;
+UPDATE npcs SET gold = 5300 WHERE map_level = 10 AND npc_tier = 2;

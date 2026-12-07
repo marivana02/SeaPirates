@@ -13,15 +13,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
 
       - name: Setup Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: 21
@@ -31,7 +31,7 @@ jobs:
           export ANDROID_HOME=/usr/local/lib/android/sdk
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-34" "build-tools;34.0.0" 2>&1
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-36" "build-tools;36.0.0" 2>&1
 
       - name: Install Capacitor
         run: |
@@ -167,23 +167,64 @@ jobs:
             echo "MainActivity.java not found!"
           fi
 
-      - name: Enable cleartext traffic in AndroidManifest
+      - name: Maximize device compatibility (SDK, Manifest features & screens)
         run: |
-          MANIFEST=$(find frontend/android -name "AndroidManifest.xml" -path "*/main/*" | head -1)
-          if [ -z "$MANIFEST" ]; then echo "AndroidManifest.xml not found"; exit 0; fi
-          if grep -q 'usesCleartextTraffic' "$MANIFEST"; then
-            echo "usesCleartextTraffic already set"
-          else
-            echo "Adding android:usesCleartextTraffic=\"true\" to <application>"
-            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$MANIFEST"
+          # 1. variables.gradle: minSdk=24 (Android 7.0+), compileSdk=36, targetSdk=35 (Play Store stabil hedef)
+          VG="frontend/android/variables.gradle"
+          if [ -f "$VG" ]; then
+            sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' "$VG"
+            sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 36/' "$VG"
+            sed -i 's/targetSdkVersion = [0-9]*/targetSdkVersion = 35/' "$VG"
+            echo "=== variables.gradle ==="
+            cat "$VG"
           fi
 
-      - name: Set version 1.0.4
+          # 2. AndroidManifest.xml: cleartext + resizeableActivity + tum ekranlar + opsiyonel donanim ozellikleri
+          MANIFEST=$(find frontend/android -name "AndroidManifest.xml" -path "*/main/*" | head -1)
+          if [ -z "$MANIFEST" ]; then echo "AndroidManifest.xml not found"; exit 1; fi
+          if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
+            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$MANIFEST"
+          fi
+          if ! grep -q 'resizeableActivity' "$MANIFEST"; then
+            sed -i 's|<application|<application android:resizeableActivity="true"|' "$MANIFEST"
+          fi
+          node -e '
+            const fs = require("fs");
+            const p = process.argv[1];
+            let xml = fs.readFileSync(p, "utf8");
+            const compatBlock = `
+    <!-- Universal device compatibility (Xiaomi/Redmi/Poco/Tablets) -->
+    <supports-screens
+        android:smallScreens="true"
+        android:normalScreens="true"
+        android:largeScreens="true"
+        android:xlargeScreens="true"
+        android:anyDensity="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+`;
+            if (!xml.includes("supports-screens")) {
+              xml = xml.replace("</manifest>", compatBlock + "</manifest>");
+              fs.writeFileSync(p, xml, "utf8");
+            }
+          ' "$MANIFEST"
+          echo "=== Patched AndroidManifest.xml ==="
+          cat "$MANIFEST"
+
+      - name: Set version 1.0.5 (versionCode 6)
         run: |
           BG="frontend/android/app/build.gradle"
           if [ -f "$BG" ]; then
-            sed -i 's/versionCode [0-9]*/versionCode 5/' "$BG"
-            sed -i 's/versionName "[^"]*"/versionName "1.0.4"/' "$BG"
+            sed -i 's/versionCode [0-9]*/versionCode 6/' "$BG"
+            sed -i 's/versionName "[^"]*"/versionName "1.0.5"/' "$BG"
             echo "build.gradle: $(grep -E 'version(Name|Code)' $BG)"
           else
             echo "WARNING: app/build.gradle not found"
@@ -218,6 +259,11 @@ jobs:
           echo "::group::Building AAB (release)"
           ./gradlew bundleRelease --stacktrace 2>&1
           echo "::endgroup::"
+          MERGED=$(find app/build/intermediates/merged_manifest -name "AndroidManifest.xml" | head -1)
+          if [ -n "$MERGED" ]; then
+            echo "=== FINAL MERGED AndroidManifest.xml ==="
+            cat "$MERGED"
+          fi
 
       - name: Extract certificate PEM for Play Console
         run: |
@@ -227,7 +273,7 @@ jobs:
           cat frontend/android/app/upload_certificate.pem
           echo "=== PEM saved ==="
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: app-release
           if-no-files-found: error
@@ -237,7 +283,7 @@ jobs:
             frontend/playstore-icon.png
 
       - name: Upload signing certificate separately
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: upload-certificate
           if-no-files-found: error

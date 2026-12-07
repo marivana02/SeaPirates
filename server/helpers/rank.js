@@ -3,19 +3,19 @@ let cachedAt = 0;
 const CACHE_TTL_MS = 30000;
 
 const rankNames = {
-  1: { tr: "Denizlerin Hükümdarı", en: "Ruler of the Seas", key: "rank_1" },
+  1: { tr: "Denizlerin Hükümdarı", en: "Ruler of the Seven Seas", key: "rank_1" },
   2: { tr: "Korsan Kralı", en: "Pirate King", key: "rank_2" },
-  3: { tr: "Korsan Prensi", en: "Pirate Prince", key: "rank_3" },
-  4: { tr: "Korsan Baronu", en: "Ruler of the Seven Seas", key: "rank_4" },
-  5: { tr: "Yağmacı", en: "Pirate King", key: "rank_5" },
-  6: { tr: "Deniz Haydudu", en: "Prince of Pirates", key: "rank_6" },
-  7: { tr: "Korsar", en: "Baron of the Seas", key: "rank_7" },
-  8: { tr: "Korsan Adayı", en: "Buccaneer", key: "rank_8" },
-  9: { tr: "Denizci", en: "Swashbuckler", key: "rank_9" },
-  10: { tr: "Gemi Çaylağı", en: "Corsair", key: "rank_10" },
-  11: { tr: "Tahta Fırçacısı", en: "Coastal Raider", key: "rank_11" },
-  12: { tr: "Deniz Tutkunu", en: "Rookie Pirate", key: "rank_12" },
-  13: { tr: "Kara Adamı", en: "Sailor", key: "rank_13" }
+  3: { tr: "Korsan Prensi", en: "Prince of Pirates", key: "rank_3" },
+  4: { tr: "Korsan Baronu", en: "Baron of the Seas", key: "rank_4" },
+  5: { tr: "Yağmacı", en: "Buccaneer", key: "rank_5" },
+  6: { tr: "Deniz Haydudu", en: "Swashbuckler", key: "rank_6" },
+  7: { tr: "Korsar", en: "Corsair", key: "rank_7" },
+  8: { tr: "Korsan Adayı", en: "Coastal Raider", key: "rank_8" },
+  9: { tr: "Denizci", en: "Sailor", key: "rank_9" },
+  10: { tr: "Gemi Çaylağı", en: "Deckhand", key: "rank_10" },
+  11: { tr: "Tahta Fırçacısı", en: "Deck Swabber", key: "rank_11" },
+  12: { tr: "Deniz Tutkunu", en: "Sea Enthusiast", key: "rank_12" },
+  13: { tr: "Kara Adamı", en: "Landlubber", key: "rank_13" }
 };
 
 const BASE_SLOTS = [0, 1, 3, 6, 10, 16, 25, 40, 65, 100, 160, 250, 400, 650];

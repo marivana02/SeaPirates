@@ -102,6 +102,18 @@ async function applyPvPDamageModifiers(pool, playerId, pd, simResult, { useBarut
     finalDamage = Math.floor(finalDamage * currentEvent.mult);
   }
 
+  // Doğal isabet sapması (±%7)
+  if (finalDamage > 0) {
+    const variance = 0.93 + (Math.random() * 0.14);
+    finalDamage = Math.round(finalDamage * variance);
+  }
+
+  // Rakip oyuncu atış sapması (±%7)
+  if (finalNpcDamage > 0) {
+    const oppVariance = 0.93 + (Math.random() * 0.14);
+    finalNpcDamage = Math.round(finalNpcDamage * oppVariance);
+  }
+
   let gainedElp = pd.gainedElp || 0;
   if (pd.givesElp && pd.actualCannonsFired > 0) {
     gainedElp = pd.actualCannonsFired;

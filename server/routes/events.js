@@ -223,6 +223,14 @@ router.post('/admin/create', authMiddleware, adminMiddleware, async (req, res) =
       [name, description || '', icon || '🎉', type, mult || 2, startAt, endAt]
     );
 
+    const { sendPushToAll } = require('../helpers/fcm');
+    sendPushToAll('event_start', {
+      name,
+      description: description || '',
+      eventType: type,
+      mult: mult || 2
+    });
+
     res.json({ success: true, event: ins.rows[0] });
   } catch (err) {
     console.error('Etkinlik oluşturma hatası:', err);

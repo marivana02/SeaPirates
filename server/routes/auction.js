@@ -4,14 +4,14 @@ const pool = require('../config/db');
 const authMiddleware = require('../middleware/auth');
 
 const TUR_SURE = 3600; // 1 saat
-const ROTATION = ['barut','zirh','gul3','top2','elit_kiris','gemi1'];
+const ROTATION = ['barut','zirh','gul3','top2','top3','elit_kiris','gemi1','kristal_queen_design'];
 
 const ITEMS_INFO = {
   barut:      { name: 'Barut x100',          type: 'sarf',     qty: 100, startPrice: 1 },
   zirh:       { name: 'Zırh x100',           type: 'sarf',     qty: 100, startPrice: 1 },
   gul3:       { name: 'Patlayan Gülle x2000', type: 'gulle',   qty: 2000, startPrice: 1 },
   top2:       { name: '55 Pounder',          type: 'top',      qty: 1,   startPrice: 1 },
-  top3:       { name: '60 Ponder',           type: 'top',      qty: 1,   startPrice: 1 },
+  top3:       { name: '60 Pounder',          type: 'top',      qty: 1,   startPrice: 1 },
   elit_kiris: { name: 'Elit Kiriş',          type: 'plank',    qty: 1,   startPrice: 1 },
   gemi1:      { name: 'Elit I Gemi',         type: 'ship',     qty: 1,   startPrice: 1 },
   kristal_queen_design: { name: 'Kristal Queen Tasarımı', type: 'design', qty: 1, startPrice: 1 }
@@ -110,16 +110,7 @@ async function getOrUpdateAuctionRound() {
     expiresAt.setHours(expiresAt.getHours() + 1, 0, 0, 0);
     const newItems = [];
 
-    // Kristal Queen tasarımı her 5 turda 1 kez açık artırmaya çıksın
-    const roundNum = Math.floor(Date.now() / 3600000);
-    const showDesign = (roundNum % 5 === 0);
-    const rotation = showDesign ? [...ROTATION, 'kristal_queen_design'] : [...ROTATION];
-
-    // 60 Ponder rastgele çıksın (5-10 turda 1 civarı)
-    const show60Ponder = Math.random() < 0.15;
-    if (show60Ponder) {
-      rotation.push('top3');
-    }
+    const rotation = [...ROTATION];
 
     for (const key of rotation) {
       const info = ITEMS_INFO[key];
@@ -233,25 +224,26 @@ router.post('/bid', authMiddleware, async (req, res) => {
 
     const isOwner = auction.highest_bidder_id === playerId;
 
-    if (bidAmount > auction.current_price) {
-      // Lideri geçiyor
-      const cost = isOwner ? bidAmount - auction.current_price : bidAmount;
-      await client.query('UPDATE players SET gold = gold - $1 WHERE id = $2', [cost, playerId]);
-      // Eski lidere iade (farklı oyuncuysa)
-      if (!isOwner && auction.highest_bidder_id) {
-        await client.query(
-          'UPDATE players SET gold = gold + $1 WHERE id = $2',
-          [auction.current_price, auction.highest_bidder_id]
-        );
-      }
-      await client.query(
-        'UPDATE auctions SET current_price = $1, highest_bidder_id = $2 WHERE id = $3',
-        [bidAmount, playerId, auctionId]
-      );
-    } else {
-      // Geçemezse: altın yandı (korsan riski), hata mesajı yok
-      await client.query('UPDATE players SET gold = gold - $1 WHERE id = $2', [bidAmount, playerId]);
+    if (bidAmount <= auction.current_price) {
+      // Eskiden: altın sessizce yanıyordu. Artık reddediliyor, ücret alınmıyor.
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'err_bid_too_low', minBid: Number(auction.current_price) + 1 });
     }
+
+    // Lideri geçiyor
+    const cost = isOwner ? bidAmount - auction.current_price : bidAmount;
+    await client.query('UPDATE players SET gold = gold - $1 WHERE id = $2', [cost, playerId]);
+    // Eski lidere iade (farklı oyuncuysa)
+    if (!isOwner && auction.highest_bidder_id) {
+      await client.query(
+        'UPDATE players SET gold = gold + $1 WHERE id = $2',
+        [auction.current_price, auction.highest_bidder_id]
+      );
+    }
+    await client.query(
+      'UPDATE auctions SET current_price = $1, highest_bidder_id = $2 WHERE id = $3',
+      [bidAmount, playerId, auctionId]
+    );
 
     const updatedGoldRes = await client.query('SELECT gold FROM players WHERE id = $1', [playerId]);
 

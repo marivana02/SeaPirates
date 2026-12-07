@@ -10,8 +10,8 @@
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="js/lang.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="js/lang.js?v=4"></script>
+  <script src="transition.js?v=16"></script>
   <script src="effects/clouds.js?v=1"></script>
   <script>document.addEventListener('DOMContentLoaded', startClouds);</script>
   <style>
@@ -77,42 +77,49 @@
 
     .ship-wrap {
       position: absolute;
+      left: 0;
+      top: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
       z-index: 2;
+      will-change: transform;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      transform: translate3d(-999px, -999px, 0) translate(-50%, -50%);
     }
 
     .player-wrap {
-      bottom: 110px;
-      left: 30px;
+      z-index: 4;
     }
 
     .npc-wrap {
-      top: 55px;
-      right: 30px;
+      z-index: 3;
     }
 
     .ship-img {
       display: block;
-      filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.7));
-      transition: opacity 0.25s ease-in-out; /* Pürüzsüz geçiş desteği */
+      filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.7));
     }
 
-    .player-wrap .ship-img {
-      max-width: 90px;
-      max-height: 90px;
-      width: auto;
-      height: auto;
-      object-fit: contain;
-    }
-
+    .player-wrap .ship-img,
     .npc-wrap .ship-img {
-      max-width: 70px;
-      max-height: 70px;
-      width: auto;
-      height: auto;
+      width: 60px;
+      height: 60px;
+      max-width: 60px;
+      max-height: 60px;
       object-fit: contain;
+      flex-shrink: 0;
+    }
+
+    .ship-info {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0px;
+      margin-top: 2px;
+      transform: scale(0.84);
+      transform-origin: top center;
     }
 
     .smoke-ring {
@@ -196,14 +203,6 @@
       animation: flashPop 0.22s ease-out forwards;
     }
 
-    .ship-info {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0px;
-      margin-top: 8px;
-    }
-
     /* Weekly Boss Custom Name & HP Decor Panel */
     .boss-decor {
       background: url('assets/ui/namehpdecor.png') no-repeat top center;
@@ -278,12 +277,16 @@
     #player-rank-left, #npc-rank-left {
       width: 28px;
       height: 28px;
+      image-rendering: -webkit-optimize-contrast;
+      image-rendering: crisp-edges;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
     }
     #player-rank-right, #npc-rank-right {
       width: 22px;
       height: 22px;
-      image-rendering: auto;
-      -ms-interpolation-mode: bicubic;
+      image-rendering: -webkit-optimize-contrast;
+      image-rendering: crisp-edges;
+      filter: drop-shadow(0 0 3px rgba(255, 215, 0, 0.65)) drop-shadow(0 1.5px 3px rgba(0, 0, 0, 0.9)) brightness(1.15) contrast(1.18);
     }
 
     .rank-icon {
@@ -378,6 +381,159 @@
       font-size: 0.8rem;
       line-height: 1;
     }
+
+    
+    /* Doğal Gemi Batma (Sinking) Animasyonu - Sabit Su Hattına Yana Yatarak Gömülme */
+    .sink-stage {
+      position: relative;
+      display: block;
+      flex-shrink: 0;
+      pointer-events: none;
+    }
+    .sink-clip-box {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .sink-mover {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      transform-origin: 50% 88%;
+      will-change: transform, opacity, filter;
+      animation: shipSubmergeNatural 1.75s cubic-bezier(0.32, 0.04, 0.62, 0.96) forwards;
+    }
+    .sink-mover.tilt-right {
+      animation-name: shipSubmergeNaturalRight;
+    }
+    @keyframes shipSubmergeNatural {
+      0% {
+        transform: translate3d(0, 0%, 0) rotate(0deg);
+        filter: brightness(1);
+        opacity: 1;
+      }
+      14% {
+        transform: translate3d(-1px, 5%, 0) rotate(-2.2deg);
+        filter: brightness(1.12) contrast(1.08);
+        opacity: 1;
+      }
+      35% {
+        transform: translate3d(-2px, 22%, 0) rotate(-5.5deg);
+        filter: brightness(0.86) saturate(0.9);
+        opacity: 0.98;
+      }
+      68% {
+        transform: translate3d(-3px, 64%, 0) rotate(-9.5deg);
+        filter: brightness(0.62) saturate(0.75);
+        opacity: 0.9;
+      }
+      90% {
+        transform: translate3d(-3px, 94%, 0) rotate(-11.5deg);
+        filter: brightness(0.42) saturate(0.6);
+        opacity: 0.45;
+      }
+      100% {
+        transform: translate3d(-3px, 106%, 0) rotate(-12deg);
+        filter: brightness(0.3) saturate(0.5);
+        opacity: 0;
+      }
+    }
+    @keyframes shipSubmergeNaturalRight {
+      0% {
+        transform: translate3d(0, 0%, 0) rotate(0deg);
+        filter: brightness(1);
+        opacity: 1;
+      }
+      14% {
+        transform: translate3d(1px, 5%, 0) rotate(2.2deg);
+        filter: brightness(1.12) contrast(1.08);
+        opacity: 1;
+      }
+      35% {
+        transform: translate3d(2px, 22%, 0) rotate(5.5deg);
+        filter: brightness(0.86) saturate(0.9);
+        opacity: 0.98;
+      }
+      68% {
+        transform: translate3d(3px, 64%, 0) rotate(9.5deg);
+        filter: brightness(0.62) saturate(0.75);
+        opacity: 0.9;
+      }
+      90% {
+        transform: translate3d(3px, 94%, 0) rotate(11.5deg);
+        filter: brightness(0.42) saturate(0.6);
+        opacity: 0.45;
+      }
+      100% {
+        transform: translate3d(3px, 106%, 0) rotate(12deg);
+        filter: brightness(0.3) saturate(0.5);
+        opacity: 0;
+      }
+    }
+    .sink-waterline {
+      position: absolute;
+      left: 50%;
+      bottom: -3px;
+      width: 96%;
+      height: 11px;
+      border-radius: 50%;
+      transform: translateX(-50%) scale(0.55);
+      background: radial-gradient(ellipse at center, rgba(215, 245, 255, 0.72) 0%, rgba(125, 210, 235, 0.36) 52%, rgba(40, 120, 160, 0) 78%);
+      filter: blur(1.2px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      animation: sinkFoamChurn 1.85s ease-out forwards;
+    }
+    @keyframes sinkFoamChurn {
+      0%   { opacity: 0; transform: translateX(-50%) scale(0.5); }
+      18%  { opacity: 0.85; transform: translateX(-50%) scale(0.95); }
+      55%  { opacity: 0.9; transform: translateX(-50%) scale(1.15); }
+      82%  { opacity: 0.5; transform: translateX(-50%) scale(1.26); }
+      100% { opacity: 0; transform: translateX(-50%) scale(1.38); }
+    }
+    .sink-ripple {
+      position: absolute;
+      left: 50%;
+      bottom: -5px;
+      width: 84%;
+      height: 14px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(190, 238, 255, 0.55);
+      transform: translateX(-50%) scale(0.5);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 24;
+      animation: sinkRippleExpand 1.35s ease-out forwards;
+    }
+    .sink-ripple.r2 {
+      animation-delay: 0.42s;
+    }
+    @keyframes sinkRippleExpand {
+      0%   { opacity: 0; transform: translateX(-50%) scale(0.5); }
+      22%  { opacity: 0.65; }
+      100% { opacity: 0; transform: translateX(-50%) scale(1.55); }
+    }
+    .ship-wrap.sinking {
+      pointer-events: none !important;
+    }
+    .ship-wrap.sinking .ship-info {
+      opacity: 0 !important;
+      transition: opacity 0.25s ease !important;
+    }
+    .ship-wrap.sinking .fire-effect {
+      opacity: 0 !important;
+      transition: opacity 0.65s ease-out !important;
+    }
+    .ship-wrap.sinking .smoke-ring {
+      opacity: 0 !important;
+      transition: opacity 0.9s ease-out !important;
+    }
+
+
 
     @keyframes dmgAppear {
       0% {
@@ -770,8 +926,8 @@
       user-select: none;
       filter: drop-shadow(0 0 8px rgba(0,0,0,0.55));
     }
-    .war-bg.tl { top: 0; left: 0; width: 170px; }
-    .war-bg.br { bottom: 80px; right: 0; width: 190px; }
+    .war-bg.tl { top: -8px; left: -8px; width: 145px; }
+    .war-bg.br { bottom: 78px; right: -8px; width: 155px; }
 
     @keyframes tiamatPulse {
       0%, 100% { transform: scale(1) translateY(0); filter: drop-shadow(0 20px 40px rgba(0,0,0,0.85)) drop-shadow(0 0 25px rgba(255,50,0,0.5)); }
@@ -923,8 +1079,8 @@
     </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="js/fight-shared.js?v=12"></script>
-  <script src="js/fight-pvp.js?v=2"></script>
+  <script src="js/fight-shared.js?v=24"></script>
+  <script src="js/fight-pvp.js?v=14"></script>
 
 </body>
 

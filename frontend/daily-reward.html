@@ -6,11 +6,11 @@
   <title>SeaPirates — Daily Login Reward</title>
   <link rel="stylesheet" href="fonts.css?v=1">
   <link rel="stylesheet" href="style.css">
-  <script src="js/lang.js?v=2"></script>
+  <script src="js/lang.js?v=4"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="transition.js?v=16"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
@@ -608,22 +608,20 @@
     } catch (e) { logError('daily-reward:status', e); }
   }
 
-  // Determine the state for a normal day card
+  // Determine the state for a normal day card (sıralı ilerleme: 1. günden 30. güne)
   function dayState(dayNum) {
-    if (claimedNormal.includes(dayNum)) return 'claimed';
-    if (dayNum < today) return 'missed';
-    if (dayNum === today && canClaimNormal) return 'available-normal';
-    if (dayNum === today && !canClaimNormal) return 'claimed'; // already claimed today
+    const claimedCount = claimedNormal.length;
+    if (dayNum <= claimedCount) return 'claimed';
+    if (dayNum === claimedCount + 1 && canClaimNormal) return 'available-normal';
     return 'locked';
   }
 
-  // Determine the state for a VIP day card
+  // Determine the state for a VIP day card (sıralı ilerleme: 1. günden 30. güne)
   function vipState(dayNum) {
     if (!isVip) return 'locked';
-    if (claimedVip.includes(dayNum)) return 'claimed';
-    if (dayNum < today) return 'missed';
-    if (dayNum === today && canClaimVip) return 'available-vip';
-    if (dayNum === today && !canClaimVip) return 'claimed'; // already claimed today
+    const claimedCount = claimedVip.length;
+    if (dayNum <= claimedCount) return 'claimed';
+    if (dayNum === claimedCount + 1 && canClaimVip) return 'available-vip';
     return 'locked';
   }
 

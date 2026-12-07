@@ -61,21 +61,23 @@ async function distributeAdmiralRewards(mapLevel, client) {
         const totalPearls = parseInt(b.pearl) || 15000;
         const totalXp = parseInt(b.xp) || 250;
 
+        // Tek sorguda katılımcılar + bot bilgisi (eskiden her katılımcı için ayrı SELECT vardı)
         const partsRes = await db.query(
-            'SELECT player_id, username, damage_dealt FROM admiral_damage WHERE map_level = $1 AND damage_dealt > 0',
+            `SELECT ad.player_id, ad.username, ad.damage_dealt, COALESCE(p.is_bot, false) AS is_bot
+             FROM admiral_damage ad
+             JOIN players p ON p.id = ad.player_id
+             WHERE ad.map_level = $1 AND ad.damage_dealt > 0
+             ORDER BY ad.damage_dealt DESC`,
             [mapLevel]
         );
 
         let skipReason = null;
 
+        const rewardsByPlayer = {};
         for (const row of partsRes.rows) {
             const pId = parseInt(row.player_id);
             const dmg = parseInt(row.damage_dealt);
-
-            const pRes = await db.query('SELECT level, is_bot FROM players WHERE id = $1', [pId]);
-            if (pRes.rows.length === 0) continue;
-            const playerLevel = parseInt(pRes.rows[0].level);
-            const isBot = pRes.rows[0].is_bot;
+            if (row.is_bot) continue; // botlar ödül almaz
 
             const pct = Math.min(1.0, dmg / bossMaxHp);
             const rewardPearls = Math.floor(totalPearls * pct);
@@ -86,6 +88,7 @@ async function distributeAdmiralRewards(mapLevel, client) {
                     'UPDATE players SET pearl = pearl + $1, xp = xp + $2 WHERE id = $3',
                     [rewardPearls, rewardXp, pId]
                 );
+                rewardsByPlayer[pId] = { pearl: rewardPearls, xp: rewardXp };
                 console.log(`[REWARD] Sent ${rewardPearls} Pearls and ${rewardXp} XP to player ID ${pId} (${row.username})`);
             }
         }
@@ -94,10 +97,11 @@ async function distributeAdmiralRewards(mapLevel, client) {
             'DELETE FROM admiral_damage WHERE map_level = $1',
             [mapLevel]
         );
+        // Amiral öldüğünde botların bellek içi durumlarını da sıfırlamak için spawn_generation / kill_count zaten sıfırlandı
 
         if (useOwnTxn) await db.query('COMMIT');
         console.log(`[REWARD] Completed for Map Level ${mapLevel}.`);
-        return { rewardsGiven: true, skipReason };
+        return { rewardsGiven: true, skipReason, rewardsByPlayer };
     } catch (err) {
         if (useOwnTxn) await db.query('ROLLBACK');
         console.error('Reward distribution error:', err);
@@ -130,7 +134,7 @@ async function distributeTiamatRewards(playerId = null, existingClient = null) {
             return myRewards;
         }
 
-        const bossMaxHp = parseInt(t.hp) || 12000000;
+        const bossMaxHp = parseInt(t.hp) || 40000000; // seed_db ile aynı
         const totalPearls = parseInt(t.pearl) || 38000;
         const totalXp = parseInt(t.xp) || 280000;
 
@@ -168,7 +172,7 @@ async function distributeTiamatRewards(playerId = null, existingClient = null) {
             'UPDATE tiamat SET current_hp = NULL WHERE id = 1'
         );
         await client.query(
-            'DELETE FROM tiamat_damage WHERE spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1)'
+            'DELETE FROM tiamat_damage'
         );
 
         if (ownClient) await client.query('COMMIT');

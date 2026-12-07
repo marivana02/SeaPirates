@@ -27,6 +27,8 @@
     var uiLocked = false;
     var isRepairing = false;
     var repairInterval = null;
+    var repairCooldownEnd = 0;
+    var repairCooldownTimer = null;
 
     const btnSearch = document.getElementById('btn-search');
 
@@ -152,7 +154,8 @@
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
+              'Authorization': `Bearer ${token}`,
+              'X-Requested-With': 'XMLHttpRequest'
             },
             body: JSON.stringify({ targetLevel, targetSub })
           });
@@ -246,11 +249,22 @@
     function updateRepairButton() {
       const btn = document.getElementById('btn-tamir');
       if (!btn) return;
-      const full = player.hp >= player.max_hp;
-      btn.disabled = full;
+      const full = (player.hp || 0) >= (player.max_hp || 1000);
       if (full) {
+        btn.disabled = true;
         btn.innerHTML = "✅ " + t('btn_repair');
-      } else if (!isRepairing) {
+        return;
+      }
+      const remainingMs = repairCooldownEnd - Date.now();
+      if (remainingMs > 0) {
+        btn.disabled = true;
+        const secs = Math.ceil(remainingMs / 1000);
+        btn.innerHTML = "⏳ " + secs + "s";
+      } else if (isRepairing) {
+        btn.disabled = false;
+        btn.innerHTML = "🔧 " + t('btn_stop_repair');
+      } else {
+        btn.disabled = false;
         btn.innerHTML = "🔨 " + t('btn_repair');
       }
     }
@@ -352,7 +366,6 @@
           admiralNotifTimer = setTimeout(() => { el.style.display = 'none'; }, 20000);
         }
       } catch (e) {
-        logError('map:admiral', e);
         if (window.isNetworkError && window.isNetworkError(e)) {
           if (window.startOfflineTimer) window.startOfflineTimer();
         }
@@ -490,11 +503,15 @@
         }
       }
       if (typeof readyNow === 'function') readyNow();
+      if (typeof maybeResumeAutoFarm === 'function') maybeResumeAutoFarm();
     }
 
     // "NPC ARA" click handler (3-second delay, locks UI, picks NPC)
     if (!btnSearch) logError('map:btn-search', new Error('btn-search element not found'));
     else btnSearch.addEventListener('click', async () => {
+      if (typeof stopAutoFarm === 'function' && sessionStorage.getItem('sp_autofarm_active') === '1') {
+        stopAutoFarm(null, true);
+      }
       if (uiLocked && !foundNpc) return;
       if (isRepairing) stopRepair();
 
@@ -919,9 +936,24 @@
     }
 
     // Repair action functions with ticking / sounds / GDD alignment
-    var repairCooldown = null;
+    function setRepairCooldown(ms = 2000) {
+      if (repairCooldownTimer) clearInterval(repairCooldownTimer);
+      repairCooldownEnd = Date.now() + ms;
+      updateRepairButton();
 
-    function stopRepair() {
+      repairCooldownTimer = setInterval(() => {
+        if (Date.now() >= repairCooldownEnd) {
+          clearInterval(repairCooldownTimer);
+          repairCooldownTimer = null;
+          repairCooldownEnd = 0;
+          updateRepairButton();
+        } else {
+          updateRepairButton();
+        }
+      }, 200);
+    }
+
+    function stopRepair(skipCooldown = false) {
       if (!isRepairing) return;
       clearInterval(repairInterval);
       repairInterval = null;
@@ -933,19 +965,22 @@
         audRepair.pause();
         audRepair.currentTime = 0;
       }
-      updateRepairButton();
 
-      setRepairCooldown();
+      if (!skipCooldown && (player.hp || 0) < (player.max_hp || 1000)) {
+        setRepairCooldown(2000);
+      } else {
+        updateRepairButton();
+      }
     }
 
     async function startRepair() {
       if (uiLocked) return;
-      if (player.hp >= player.max_hp) return;
+      if ((player.hp || 0) >= (player.max_hp || 1000)) return;
       if (isRepairing) return;
+      if (repairCooldownEnd > Date.now()) return;
 
       isRepairing = true;
-      const btn = document.getElementById('btn-tamir');
-      if (btn) btn.innerHTML = "🔧 " + t('btn_stop_repair');
+      setRepairCooldown(2000);
 
       const audRepair = document.getElementById('audio-repair');
       if (audRepair && localStorage.getItem('sp_setting_sound') !== 'false') {
@@ -959,7 +994,7 @@
       if (isRepairing && player.hp < player.max_hp) {
         repairInterval = setInterval(async () => {
           await doRepairStep();
-        }, 500);
+        }, 1000);
       }
     }
 
@@ -968,9 +1003,12 @@
 
       const token = localStorage.getItem('sp_token');
       try {
-        const res = await fetch(ROOT + '/api/player/repair', { 
-          method: 'POST', 
-          headers: { 'Authorization': `Bearer ${token}` } 
+        const res = await fetch(ROOT + '/api/player/repair', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + token,
+            'X-Requested-With': 'XMLHttpRequest'
+          }
         });
         const d = await res.json();
         if (!isRepairing) return;
@@ -979,46 +1017,27 @@
           player.max_hp = d.max_hp;
           drawStats();
           if (d.full || d.hp >= d.max_hp) {
-            clearInterval(repairInterval);
-            repairInterval = null;
-            isRepairing = false;
-            
-            const btn = document.getElementById('btn-tamir');
-            if (btn) btn.innerHTML = "🔨 " + t('btn_repair');
-
-            const audRepair = document.getElementById('audio-repair');
-            if (audRepair) {
-              audRepair.loop = false;
-              audRepair.pause();
-              audRepair.currentTime = 0;
-            }
-
-            setRepairCooldown();
+            stopRepair(true);
           }
+        } else if (res.status === 429) {
+          // Server repair rate-limit
         } else {
-          stopRepair();
+          stopRepair(true);
           toast(t('repair_failed'));
         }
       } catch(e) {
-        stopRepair();
+        stopRepair(true);
         toast(t('repair_connection_error'));
       }
     }
 
-    function setRepairCooldown() {
-      if (repairCooldown) clearTimeout(repairCooldown);
-      repairCooldown = setTimeout(() => { repairCooldown = null; }, 2000);
-    }
-
     const btnTamir = document.getElementById('btn-tamir');
     if (btnTamir) btnTamir.addEventListener('click', () => {
-      if (btnTamir.disabled || repairCooldown) return;
+      if (btnTamir.disabled || repairCooldownEnd > Date.now()) return;
       if (isRepairing) {
         stopRepair();
-        setRepairCooldown();
       } else {
         startRepair();
-        setRepairCooldown();
       }
     });
 
@@ -1027,6 +1046,536 @@
 
     // Clean up stale combat state from previous sessions
     ['sp_current_target_name','sp_current_target_img','sp_current_target_hp','sp_current_target_maxHp','sp_current_target_dmg','sp_current_target_gold','sp_current_target_pearl','sp_current_target_xp','sp_current_target_tier','sp_combat_is_weekly_boss','sp_combat_is_pvp','sp_combat_is_tiamat'].forEach(k => localStorage.removeItem(k));
+
+    /* ══════════════════════════════════════════════
+       GÜNLÜK OTO FARM SİSTEMİ (Yalnızca Ekran Açıkken)
+       - Bulunduğu haritadaki normal NPC'yi, gülleyi,
+         barut/zırhı ve oto can basma % eşiğini seçer.
+       - Günlük kota sunucuda (/api/player/autofarm/*) tutulur.
+    ══════════════════════════════════════════════ */
+    const AF_CFG_KEY = 'sp_autofarm_cfg';
+    const AF_ACTIVE_KEY = 'sp_autofarm_active';
+    const AF_KILLS_KEY = 'sp_autofarm_kills';
+    const AF_REM_KEY = 'sp_autofarm_rem';
+
+    let afStatusCache = null;
+    let afDraft = loadAutoFarmCfg();
+    let afLoopTimer = null;
+    let afHeartbeatTimer = null;
+    let afCountdownTimer = null;
+    let afRemainingSec = 0;
+    let afHeartbeatAnchor = 0;
+
+    function loadAutoFarmCfg() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(AF_CFG_KEY) || '{}');
+        return {
+          targetKey: parsed.targetKey || 'all',
+          targetName: parsed.targetName || '',
+          prioritizeAdmiral: !!parsed.prioritizeAdmiral,
+          ammoId: [1, 2, 3].includes(Number(parsed.ammoId)) ? Number(parsed.ammoId) : 1,
+          useBarut: !!parsed.useBarut,
+          useZirh: !!parsed.useZirh,
+          repairBelowPct: [0, 30, 50, 70, 85].includes(Number(parsed.repairBelowPct)) ? Number(parsed.repairBelowPct) : 50,
+          mapLevel: Number(parsed.mapLevel) || 0
+        };
+      } catch (_) {
+        return { targetKey: 'all', targetName: '', prioritizeAdmiral: false, ammoId: 1, useBarut: false, useZirh: false, repairBelowPct: 50, mapLevel: 0 };
+      }
+    }
+
+    function saveAutoFarmCfg(cfg) {
+      localStorage.setItem(AF_CFG_KEY, JSON.stringify(cfg));
+    }
+
+    function formatAfTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) {
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+      }
+      return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+    }
+
+    function isAutoFarmActive() {
+      return sessionStorage.getItem(AF_ACTIVE_KEY) === '1';
+    }
+
+    function updateAutoFarmUI(statusText) {
+      const active = isAutoFarmActive();
+      const btn = document.getElementById('btn-autofarm');
+      const ico = document.getElementById('af-btn-ico');
+      const lbl = document.getElementById('af-btn-lbl');
+      const banner = document.getElementById('autofarm-banner');
+      const stEl = document.getElementById('af-status-txt');
+      const tmEl = document.getElementById('af-timer');
+      const metaEl = document.getElementById('af-meta');
+
+      if (btn) btn.classList.toggle('active', active);
+      if (ico) ico.textContent = active ? '⏹' : '⚙️';
+      if (lbl) lbl.textContent = active ? t('autofarm_stop') : t('autofarm_btn');
+      if (banner) banner.style.display = active ? 'flex' : 'none';
+      if (statusText && stEl) stEl.textContent = statusText;
+      if (tmEl) tmEl.textContent = formatAfTime(afRemainingSec);
+      if (metaEl) {
+        const kills = parseInt(sessionStorage.getItem(AF_KILLS_KEY) || '0', 10) || 0;
+        const cfg = loadAutoFarmCfg();
+        const targetDisp = cfg.targetKey === 'all' ? t('autofarm_all_npcs') : (cfg.targetName || cfg.targetKey);
+        metaEl.textContent = `☠️ ${kills} · ${targetDisp}`;
+      }
+    }
+
+    async function fetchAutoFarmStatus() {
+      const token = localStorage.getItem('sp_token');
+      const res = await fetch(ROOT + '/api/player/autofarm/status', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (!res.ok) throw new Error('autofarm status failed');
+      const data = await res.json();
+      afStatusCache = data;
+      afRemainingSec = data.remainingSec || 0;
+      sessionStorage.setItem(AF_REM_KEY, String(afRemainingSec));
+      return data;
+    }
+
+    async function sendAutoFarmHeartbeat(elapsedSec) {
+      if (!isAutoFarmActive()) return null;
+      const token = localStorage.getItem('sp_token');
+      try {
+        const res = await fetch(ROOT + '/api/player/autofarm/heartbeat', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + token,
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          body: JSON.stringify({ elapsedSec: Math.max(1, Math.min(30, Math.round(elapsedSec || 10))) })
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        afRemainingSec = data.remainingSec || 0;
+        sessionStorage.setItem(AF_REM_KEY, String(afRemainingSec));
+        updateAutoFarmUI();
+        if (data.exhausted) {
+          stopAutoFarm(t('autofarm_err_time_up'));
+        }
+        return data;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function clearAutoFarmTimers() {
+      if (afLoopTimer) { clearTimeout(afLoopTimer); afLoopTimer = null; }
+      if (afHeartbeatTimer) { clearInterval(afHeartbeatTimer); afHeartbeatTimer = null; }
+      if (afCountdownTimer) { clearInterval(afCountdownTimer); afCountdownTimer = null; }
+    }
+
+    function stopAutoFarm(reason, silent) {
+      clearAutoFarmTimers();
+      sessionStorage.removeItem(AF_ACTIVE_KEY);
+      if (isRepairing) stopRepair(true);
+      updateAutoFarmUI();
+      if (reason && !silent) toast(reason);
+    }
+    window.stopAutoFarm = stopAutoFarm;
+
+    function startAutoFarmTimers() {
+      clearAutoFarmTimers();
+      afHeartbeatAnchor = Date.now();
+      afCountdownTimer = setInterval(() => {
+        if (!isAutoFarmActive()) { clearAutoFarmTimers(); return; }
+        if (document.visibilityState === 'hidden') return;
+        if (afRemainingSec > 0) afRemainingSec--;
+        sessionStorage.setItem(AF_REM_KEY, String(afRemainingSec));
+        const tmEl = document.getElementById('af-timer');
+        if (tmEl) tmEl.textContent = formatAfTime(afRemainingSec);
+        if (afRemainingSec <= 0) {
+          stopAutoFarm(t('autofarm_err_time_up'));
+        }
+      }, 1000);
+
+      afHeartbeatTimer = setInterval(() => {
+        if (!isAutoFarmActive() || document.visibilityState === 'hidden') return;
+        const now = Date.now();
+        const elapsed = Math.max(1, Math.round((now - afHeartbeatAnchor) / 1000));
+        afHeartbeatAnchor = now;
+        sendAutoFarmHeartbeat(elapsed);
+      }, 10000);
+    }
+
+    async function openAutoFarmModal() {
+      const modal = document.getElementById('autofarm-modal');
+      if (!modal) return;
+      afDraft = loadAutoFarmCfg();
+      // Başka haritadan kalma hedef anahtarı mevcut haritada yoksa 'all' seç
+      if (afDraft.targetKey !== 'all' && !mapNpcs[afDraft.targetKey]) {
+        afDraft.targetKey = 'all';
+        afDraft.targetName = '';
+      }
+
+      modal.style.display = 'flex';
+      const qVal = document.getElementById('af-quota-val');
+      if (qVal) qVal.textContent = '...';
+
+      try {
+        await Promise.all([fetchAutoFarmStatus(), fetchMapNpcs()]);
+      } catch (_) {
+        toast(t('autofarm_load_err'));
+        modal.style.display = 'none';
+        return;
+      }
+
+      renderAutoFarmModal();
+    }
+
+    function renderAutoFarmModal() {
+      const st = afStatusCache || { dailyLimitSec: 7200, remainingSec: 0, isVip: false, ammo: { 1: 0, 2: 0, 3: 0 }, items: { barut: 0, zirh: 0 }, hasCannons: false };
+      const qLbl = document.getElementById('af-quota-label');
+      const qVal = document.getElementById('af-quota-val');
+      if (qLbl) {
+        qLbl.innerHTML = st.isVip
+          ? `<span class="af-stat-chip"><img src="assets/ui/vip-ikon.png" class="af-mini-ico" alt="" /> VIP · ${t('autofarm_daily_left')}</span>`
+          : `⏱ ${t('autofarm_daily_left')}`;
+      }
+      if (qVal) {
+        qVal.textContent = `${formatAfTime(st.remainingSec)} / ${formatAfTime(st.dailyLimitSec)}`;
+        qVal.style.color = st.remainingSec > 0 ? '#58d68d' : '#ff6b6b';
+      }
+
+      // 1. Mevcut haritadaki normal NPC listesi
+      const npcList = document.getElementById('af-npc-list');
+      if (npcList) {
+        npcList.innerHTML = '';
+        const allOpt = document.createElement('div');
+        allOpt.className = 'af-npc-opt' + (afDraft.targetKey === 'all' ? ' selected' : '');
+        allOpt.innerHTML = `<div class="af-npc-opt-all-ico">🎯</div>
+          <div class="af-npc-opt-info">
+            <div class="af-npc-opt-name">${t('autofarm_all_npcs')}</div>
+            <div class="af-npc-opt-sub">${t('page_map')} ${currentMapLevel}-${currentMapSub}</div>
+          </div>`;
+        allOpt.onclick = () => { afDraft.targetKey = 'all'; afDraft.targetName = ''; renderAutoFarmModal(); };
+        npcList.appendChild(allOpt);
+
+        Object.keys(mapNpcs).forEach((frontKey) => {
+          const n = mapNpcs[frontKey];
+          if (!n) return;
+          const imgPath = `assets/ships/npcc/map${currentMapLevel}/${frontKey}.swf/images/7.png`;
+          const item = document.createElement('div');
+          item.className = 'af-npc-opt' + (afDraft.targetKey === frontKey ? ' selected' : '');
+          const statParts = [
+            `<span class="af-stat-chip">❤️ ${fmt(n.hp)}</span>`,
+            `<span class="af-stat-chip"><img src="assets/ui/actionmenu/attack.png" class="af-mini-ico" alt="" /> ${fmt(n.damage)}</span>`
+          ];
+          if (n.gold > 0) statParts.push(`<span class="af-stat-chip" style="color:#f1c40f;"><img src="assets/ui/gold.png" class="af-mini-ico" alt="" /> ${fmt(n.gold)}</span>`);
+          if (n.pearl > 0) statParts.push(`<span class="af-stat-chip" style="color:#85d8ff;"><img src="assets/ui/pearl.png" class="af-mini-ico" alt="" /> ${fmt(n.pearl)}</span>`);
+          item.innerHTML = `<img src="${imgPath}" alt="" />
+            <div class="af-npc-opt-info">
+              <div class="af-npc-opt-name">${n.name}</div>
+              <div class="af-npc-opt-sub">${statParts.join('')}</div>
+            </div>`;
+          item.onclick = () => { afDraft.targetKey = frontKey; afDraft.targetName = n.name; renderAutoFarmModal(); };
+          npcList.appendChild(item);
+        });
+      }
+
+      // 1b. Amiral önceliği anahtarı
+      const admToggle = document.getElementById('af-admiral-toggle');
+      const admSub = document.getElementById('af-admiral-sub');
+      const admIco = document.getElementById('af-admiral-ico');
+      if (admToggle) {
+        admToggle.classList.toggle('selected', !!afDraft.prioritizeAdmiral);
+        admToggle.onclick = () => {
+          afDraft.prioritizeAdmiral = !afDraft.prioritizeAdmiral;
+          renderAutoFarmModal();
+        };
+      }
+      if (admIco) {
+        admIco.src = (mapBoss && mapBoss.img) ? mapBoss.img : 'assets/ui/actionmenu/attack.png';
+      }
+      if (admSub) {
+        if (mapBoss) {
+          admSub.innerHTML = `<span class="af-admiral-live">● ${t('autofarm_admiral_active')}: ${mapBoss.name}</span>`;
+        } else {
+          admSub.textContent = t('autofarm_admiral_desc');
+        }
+      }
+
+      // 2. Gülle seçimi ve canlı stok
+      [1, 2, 3].forEach((ammoId) => {
+        const qty = (st.ammo && st.ammo[ammoId]) || 0;
+        const qtyEl = document.getElementById('af-ammo-qty-' + ammoId);
+        if (qtyEl) qtyEl.textContent = fmt(qty);
+        const card = document.querySelector(`.af-ammo-opt[data-ammo="${ammoId}"]`);
+        if (card) {
+          card.classList.toggle('empty', qty <= 0);
+          card.classList.toggle('selected', afDraft.ammoId === ammoId);
+          card.onclick = () => { afDraft.ammoId = ammoId; renderAutoFarmModal(); };
+        }
+      });
+
+      // Barut & Zırh
+      const barutQty = (st.items && st.items.barut) || 0;
+      const zirhQty = (st.items && st.items.zirh) || 0;
+      const barutBtn = document.getElementById('af-buff-barut');
+      const zirhBtn = document.getElementById('af-buff-zirh');
+      const barutLbl = document.getElementById('af-barut-lbl');
+      const zirhLbl = document.getElementById('af-zirh-lbl');
+      if (barutLbl) barutLbl.textContent = `${t('reward_gunpowder')} (${fmt(barutQty)})`;
+      if (zirhLbl) zirhLbl.textContent = `${t('reward_armor')} (${fmt(zirhQty)})`;
+      if (barutBtn) {
+        if (barutQty <= 0) afDraft.useBarut = false;
+        barutBtn.classList.toggle('selected', !!afDraft.useBarut && barutQty > 0);
+        barutBtn.style.opacity = barutQty > 0 ? '1' : '0.45';
+        barutBtn.onclick = () => { if (barutQty > 0) { afDraft.useBarut = !afDraft.useBarut; renderAutoFarmModal(); } };
+      }
+      if (zirhBtn) {
+        if (zirhQty <= 0) afDraft.useZirh = false;
+        zirhBtn.classList.toggle('selected', !!afDraft.useZirh && zirhQty > 0);
+        zirhBtn.style.opacity = zirhQty > 0 ? '1' : '0.45';
+        zirhBtn.onclick = () => { if (zirhQty > 0) { afDraft.useZirh = !afDraft.useZirh; renderAutoFarmModal(); } };
+      }
+
+      // 3. Oto Can Basma (Tamir) Eşiği
+      document.querySelectorAll('#af-hp-row .af-hp-chip').forEach((chip) => {
+        const val = parseInt(chip.dataset.hp, 10);
+        chip.classList.toggle('selected', afDraft.repairBelowPct === val);
+        chip.onclick = () => { afDraft.repairBelowPct = val; renderAutoFarmModal(); };
+      });
+
+      const startBtn = document.getElementById('btn-autofarm-start');
+      if (startBtn) {
+        startBtn.disabled = st.remainingSec <= 0;
+      }
+    }
+
+    async function startAutoFarmFromModal() {
+      const st = afStatusCache || await fetchAutoFarmStatus();
+      if (!st.hasCannons) {
+        document.getElementById('autofarm-modal').style.display = 'none';
+        document.getElementById('nocannon-modal').style.display = 'flex';
+        return;
+      }
+      if ((st.remainingSec || 0) <= 0) {
+        toast(t('autofarm_err_time_up'));
+        return;
+      }
+      const chosenAmmoQty = (st.ammo && st.ammo[afDraft.ammoId]) || 0;
+      if (chosenAmmoQty <= 0) {
+        toast(t('autofarm_err_no_ammo'));
+        return;
+      }
+      if (Object.keys(mapNpcs).length === 0) {
+        toast(t('search_failed'));
+        return;
+      }
+
+      afDraft.mapLevel = currentMapLevel;
+      saveAutoFarmCfg(afDraft);
+      sessionStorage.setItem(AF_ACTIVE_KEY, '1');
+      sessionStorage.setItem(AF_KILLS_KEY, '0');
+      sessionStorage.setItem(AF_REM_KEY, String(st.remainingSec));
+      afRemainingSec = st.remainingSec;
+
+      document.getElementById('autofarm-modal').style.display = 'none';
+      runAutoFarmCycle();
+    }
+
+    function maybeResumeAutoFarm() {
+      if (!isAutoFarmActive()) {
+        updateAutoFarmUI();
+        return;
+      }
+      const cfg = loadAutoFarmCfg();
+      if (cfg.mapLevel && cfg.mapLevel !== currentMapLevel) {
+        stopAutoFarm(null, true);
+        return;
+      }
+      runAutoFarmCycle();
+    }
+
+    async function runAutoFarmCycle() {
+      if (!isAutoFarmActive()) return;
+      if (document.visibilityState === 'hidden') {
+        afLoopTimer = setTimeout(runAutoFarmCycle, 1000);
+        return;
+      }
+
+      const cfg = loadAutoFarmCfg();
+      if (cfg.targetKey !== 'all' && !mapNpcs[cfg.targetKey]) {
+        stopAutoFarm(t('search_failed'));
+        return;
+      }
+
+      updateAutoFarmUI(t('autofarm_checking'));
+      let st;
+      try {
+        const results = await Promise.all([fetchAutoFarmStatus(), fetchMapNpcs()]);
+        st = results[0];
+      } catch (_) {
+        stopAutoFarm(t('autofarm_load_err'));
+        return;
+      }
+      if (!isAutoFarmActive()) return;
+
+      if (!st.hasCannons) {
+        stopAutoFarm(null, true);
+        document.getElementById('nocannon-modal').style.display = 'flex';
+        return;
+      }
+      if ((st.remainingSec || 0) <= 0) {
+        stopAutoFarm(t('autofarm_err_time_up'));
+        return;
+      }
+      if (((st.ammo && st.ammo[cfg.ammoId]) || 0) <= 0) {
+        stopAutoFarm(t('autofarm_err_no_ammo'));
+        return;
+      }
+
+      startAutoFarmTimers();
+
+      // 1. Can kontrolü — eşik altındaysa gerçek tamir sistemiyle %100'e kadar tamir et
+      const maxHp = Math.max(1, player.max_hp || st.maxHp || 10000);
+      const curHp = player.hp != null ? player.hp : (st.hp || maxHp);
+      const hpPct = (curHp / maxHp) * 100;
+
+      if (cfg.repairBelowPct > 0 && curHp < maxHp && hpPct <= cfg.repairBelowPct) {
+        await waitAutoFarmRepair();
+        if (!isAutoFarmActive()) return;
+      }
+
+      // 2. Hedef seçimi — Amiral önceliği açıksa ve bu haritada Amiral varsa doğrudan Amirale saldır!
+      let selectedNpc = null;
+      let npcImg = '';
+      let isTargetAdmiral = false;
+
+      if (cfg.prioritizeAdmiral && mapBoss) {
+        selectedNpc = mapBoss;
+        npcImg = mapBoss.img;
+        isTargetAdmiral = true;
+      } else {
+        const keys = Object.keys(mapNpcs);
+        if (keys.length === 0) {
+          stopAutoFarm(t('search_failed'));
+          return;
+        }
+        let chosenKey = cfg.targetKey;
+        if (chosenKey === 'all' || !mapNpcs[chosenKey]) {
+          const roll = Math.random() * 100;
+          chosenKey = roll < 45 ? keys[0] : (roll < 80 ? (keys[1] || keys[0]) : (keys[2] || keys[1] || keys[0]));
+        }
+        selectedNpc = mapNpcs[chosenKey];
+        npcImg = `assets/ships/npcc/map${currentMapLevel}/${chosenKey}.swf/images/7.png`;
+      }
+
+      if (!selectedNpc) {
+        stopAutoFarm(t('search_failed'));
+        return;
+      }
+
+      updateAutoFarmUI(
+        isTargetAdmiral
+          ? `⚓ ${t('autofarm_admiral_found')} ${selectedNpc.name}...`
+          : `${t('autofarm_searching')} ${selectedNpc.name}...`
+      );
+
+      // Kısa doğal arama beklemesi (1.8sn, iptal edilebilir)
+      await new Promise(resolve => {
+        afLoopTimer = setTimeout(resolve, 1800);
+      });
+      if (!isAutoFarmActive()) return;
+
+      // Seçili gülle & güçlendiricileri savaş ekranına aktar
+      localStorage.setItem('sp_selected_ammo', String(cfg.ammoId));
+      const useB = !!(cfg.useBarut && st.items && st.items.barut > 0);
+      const useZ = !!(cfg.useZirh && st.items && st.items.zirh > 0);
+      localStorage.setItem('sp_use_barut', useB ? 'true' : 'false');
+      localStorage.setItem('sp_use_zirh', useZ ? 'true' : 'false');
+
+      // Özel savaş bayraklarını temizle (normal NPC veya Amiral harita savaşı)
+      ['sp_combat_is_tower','sp_combat_tower_id','sp_combat_is_weekly_boss','sp_combat_is_tiamat','sp_combat_is_pvp'].forEach(k => localStorage.removeItem(k));
+
+      localStorage.setItem('sp_current_map', String(currentMapLevel));
+      localStorage.setItem('sp_current_target_name', selectedNpc.name);
+      localStorage.setItem('sp_current_target_img', npcImg);
+      localStorage.setItem('sp_current_target_hp', String(selectedNpc.hp));
+      localStorage.setItem('sp_current_target_maxHp', String(selectedNpc.hp));
+      localStorage.setItem('sp_current_target_dmg', String(selectedNpc.damage));
+      localStorage.setItem('sp_current_target_gold', String(selectedNpc.gold || 0));
+      localStorage.setItem('sp_current_target_pearl', String(selectedNpc.pearl || 0));
+      localStorage.setItem('sp_current_target_xp', String(selectedNpc.xp || 0));
+      localStorage.setItem('sp_current_target_tier', String(isTargetAdmiral ? 3 : (selectedNpc.tier || 1)));
+
+      // Haritada geçen süreyi kaydet
+      const spent = Math.max(1, Math.round((Date.now() - afHeartbeatAnchor) / 1000));
+      if (spent >= 2) {
+        afHeartbeatAnchor = Date.now();
+        await sendAutoFarmHeartbeat(spent);
+        if (!isAutoFarmActive()) return;
+      }
+
+      clearAutoFarmTimers();
+      const randId = Math.floor(Math.random() * 9000) + 1;
+      goTo(`fight.html?npcId=${randId}&map=${currentMapLevel}&submap=${currentMapSub}`);
+    }
+
+    function waitAutoFarmRepair() {
+      return new Promise(resolve => {
+        const tick = async () => {
+          if (!isAutoFarmActive()) { resolve(); return; }
+          const maxHp = Math.max(1, player.max_hp || 10000);
+          const pct = Math.min(100, Math.round(((player.hp || 0) / maxHp) * 100));
+          updateAutoFarmUI(`${t('autofarm_repairing')} (%${pct})`);
+
+          if ((player.hp || 0) >= maxHp) {
+            if (isRepairing) stopRepair(true);
+            afLoopTimer = setTimeout(resolve, 450);
+            return;
+          }
+          if (!isRepairing && repairCooldownEnd <= Date.now()) {
+            startRepair();
+          }
+          afLoopTimer = setTimeout(tick, 600);
+        };
+        tick();
+      });
+    }
+
+    // Buton ve modal dinleyicileri
+    const btnAutoFarm = document.getElementById('btn-autofarm');
+    if (btnAutoFarm) {
+      btnAutoFarm.addEventListener('click', () => {
+        if (isAutoFarmActive()) {
+          stopAutoFarm(null, true);
+        } else {
+          if (uiLocked) return;
+          openAutoFarmModal();
+        }
+      });
+    }
+    const afStopBtn = document.getElementById('af-stop-btn');
+    if (afStopBtn) afStopBtn.addEventListener('click', () => stopAutoFarm(null, true));
+
+    const btnCloseAfModal = document.getElementById('btn-close-autofarm-modal');
+    if (btnCloseAfModal) btnCloseAfModal.addEventListener('click', () => {
+      const m = document.getElementById('autofarm-modal');
+      if (m) m.style.display = 'none';
+    });
+    const afModalEl = document.getElementById('autofarm-modal');
+    if (afModalEl) afModalEl.addEventListener('click', (e) => {
+      if (e.target === afModalEl) afModalEl.style.display = 'none';
+    });
+    const btnAfStart = document.getElementById('btn-autofarm-start');
+    if (btnAfStart) btnAfStart.addEventListener('click', startAutoFarmFromModal);
+
+    // Oyuncu başka sayfaya veya harita değişimine tıklarsa oto farmı temiz durdur
+    document.querySelectorAll('.stack-btn, .action-card, .nav-arrow-btn').forEach(el => {
+      el.addEventListener('click', () => {
+        if (isAutoFarmActive()) stopAutoFarm(null, true);
+      });
+    });
 
     loadData();
     (function () {

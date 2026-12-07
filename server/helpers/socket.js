@@ -4,6 +4,10 @@ const pool = require('../config/db');
 let io = null;
 
 function initSocketIO(server) {
+  if (io) {
+    io.attach(server);
+    return io;
+  }
   const { Server } = require('socket.io');
   io = new Server(server, {
     cors: {

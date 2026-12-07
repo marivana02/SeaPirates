@@ -21,36 +21,34 @@ async function canAcceptAnother(pool, playerId) {
   return { allowed: false, reason: 'err_quest_already_active' };
 }
 
+async function ensureDailyQuestReset(playerId) {
+  const todayStr = getLocalDateString();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const dateRes = await client.query('SELECT last_quest_reset_date FROM players WHERE id = $1 FOR UPDATE', [playerId]);
+
+    const lastReset = dateRes.rows.length > 0 ? dateRes.rows[0].last_quest_reset_date : null;
+    const lastResetStr = lastReset instanceof Date ? getLocalDateString(lastReset) : String(lastReset || '');
+    if (lastResetStr !== todayStr) {
+      await client.query(
+        `UPDATE players SET completed_quests = '{}', last_quest_reset_date = $1 WHERE id = $2`,
+        [todayStr, playerId]
+      );
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 router.get('/', authMiddleware, async (req, res) => {
   const playerId = req.player.id;
   try {
-    const todayStr = getLocalDateString();
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      const dateRes = await client.query('SELECT last_quest_reset_date FROM players WHERE id = $1 FOR UPDATE', [playerId]);
-
-      const lastReset = dateRes.rows.length > 0 ? dateRes.rows[0].last_quest_reset_date : null;
-      const lastResetStr = lastReset instanceof Date ? getLocalDateString(lastReset) : String(lastReset || '');
-      if (lastResetStr !== todayStr) {
-        await client.query(
-          `UPDATE players SET completed_quests = '{}', last_quest_reset_date = $1,
-           active_quest_id = NULL, active_quest_id2 = NULL,
-           quest_kills = 0, quest_damage = 0, quest_glitters = 0,
-           quest_kills2 = 0, quest_damage2 = 0, quest_glitters2 = 0,
-           quest_progress = '[]'::json,
-           quest_progress2 = '[]'::json,
-           bonus_quest_id = NULL, bonus_quest_expires_at = NULL WHERE id = $2`,
-          [todayStr, playerId]
-        );
-      }
-      await client.query('COMMIT');
-      client.release();
-    } catch (e) {
-      await client.query('ROLLBACK').catch(() => {});
-      client.release();
-      throw e;
-    }
+    await ensureDailyQuestReset(playerId);
 
     const pRes = await pool.query(
       `SELECT level, active_quest_id, active_quest_id2, quest_kills, quest_damage, quest_glitters,
@@ -162,6 +160,8 @@ router.post('/accept', authMiddleware, async (req, res) => {
   if (!quest) return res.status(400).json({ error: 'err_quest_invalid_id' });
 
   try {
+    await ensureDailyQuestReset(playerId);
+
     const pRes = await pool.query(
       'SELECT level, active_quest_id, active_quest_id2, completed_quests, vip_until FROM players WHERE id = $1',
       [playerId]
@@ -221,6 +221,8 @@ router.post('/deliver', authMiddleware, async (req, res) => {
   const { questId } = req.body;
 
   try {
+    await ensureDailyQuestReset(playerId);
+
     const pRes = await pool.query(
       `SELECT level, active_quest_id, active_quest_id2, quest_kills, quest_damage, quest_glitters,
               quest_kills2, quest_damage2, quest_glitters2, quest_progress, quest_progress2

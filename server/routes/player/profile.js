@@ -183,10 +183,24 @@ router.get('/panel', authMiddleware, async (req, res) => {
   }
 });
 
+const lastRepairMap = new Map();
+
 router.post('/repair', authMiddleware, async (req, res) => {
   try {
-    const [vipRes, plankRes] = await Promise.all([
-      pool.query('SELECT vip_until FROM players WHERE id = $1', [req.player.id]),
+    const now = Date.now();
+    const lastRepair = lastRepairMap.get(req.player.id) || 0;
+    if (now - lastRepair < 750) {
+      return res.status(429).json({ error: 'Repair cooldown active' });
+    }
+    lastRepairMap.set(req.player.id, now);
+    if (lastRepairMap.size > 2000) {
+      const cutoff = now - 60000;
+      for (const [pid, t] of lastRepairMap.entries()) {
+        if (t < cutoff) lastRepairMap.delete(pid);
+      }
+    }
+    const [playerRes, plankRes] = await Promise.all([
+      pool.query('SELECT vip_until, hp, max_hp FROM players WHERE id = $1', [req.player.id]),
       pool.query(`
         SELECT pp.equipped, p.repair_bonus
         FROM player_planks pp
@@ -194,16 +208,22 @@ router.post('/repair', authMiddleware, async (req, res) => {
         WHERE pp.player_id = $1
       `, [req.player.id])
     ]);
-    const isVip = vipRes.rows.length > 0 && isPlayerVip(vipRes.rows[0]);
+    if (playerRes.rows.length === 0) {
+      return res.status(404).json({ error: 'Player not found' });
+    }
+    const pRow = playerRes.rows[0];
+    const isVip = isPlayerVip(pRow);
+    const maxHp = parseInt(pRow.max_hp || 1000);
 
     let mastBonus = 0;
     plankRes.rows.forEach(row => {
       mastBonus += parseInt(row.repair_bonus || 0) * (row.equipped || 0);
     });
 
-    const healAmount = isVip ? (50 + mastBonus) * 2 : 50 + mastBonus;
-    const costPerHp = 2;
-    const totalCost = healAmount * costPerHp;
+    const baseHeal = Math.max(120, Math.floor(maxHp * 0.012));
+    const mastHeal = Math.floor(mastBonus * 1.5);
+    const rawHeal = baseHeal + mastHeal;
+    const healAmount = isVip ? Math.floor(rawHeal * 1.4) : rawHeal;
 
     const result = await pool.query(
       `UPDATE players
@@ -212,10 +232,6 @@ router.post('/repair', authMiddleware, async (req, res) => {
        RETURNING hp, max_hp, gold`,
       [healAmount, req.player.id]
     );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Player not found' });
-    }
 
     const { hp, max_hp, gold } = result.rows[0];
     res.json({ hp: parseInt(hp), max_hp: parseInt(max_hp), gold: parseInt(gold), full: parseInt(hp) >= parseInt(max_hp) });

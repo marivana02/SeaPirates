@@ -63,14 +63,19 @@ test('rankNames contains all 13 ranks', () => {
 
 test('top rank has correct name', () => {
   assert.equal(rankNames[1].tr, 'Denizlerin Hükümdarı');
-  assert.equal(rankNames[1].en, 'Ruler of the Seas');
+  assert.equal(rankNames[1].en, 'Ruler of the Seven Seas');
   assert.equal(rankNames[1].key, 'rank_1');
 });
 
 test('bottom rank has correct name', () => {
   assert.equal(rankNames[13].tr, 'Kara Adamı');
-  assert.equal(rankNames[13].en, 'Sailor');
+  assert.equal(rankNames[13].en, 'Landlubber');
   assert.equal(rankNames[13].key, 'rank_13');
+});
+
+test('EN rank names are unique', () => {
+  const names = Object.values(rankNames).map(r => r.en);
+  assert.equal(new Set(names).size, names.length);
 });
 
 // ── PvP Rank Tests ──

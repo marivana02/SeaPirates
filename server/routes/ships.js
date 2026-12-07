@@ -92,9 +92,9 @@ router.post('/select', authMiddleware, async (req, res) => {
     // Update active ship level
     await pool.query('UPDATE players SET ship_level = $1, visual_ship_level = NULL WHERE id = $2', [selectedLevel, playerId]);
 
-    // ── MOVE OVER-EQUIPPED CANNONS TO STORAGE (higher tier first: top3→top2→top1) ──
+    // ── MOVE OVER-EQUIPPED CANNONS TO STORAGE (lower tier first: top1→top2→top3 to keep best cannons) ──
     const cannonsEqRes = await pool.query(
-      'SELECT cannon_type, equipped FROM player_cannons WHERE player_id = $1 AND equipped > 0 ORDER BY cannon_type DESC',
+      'SELECT cannon_type, equipped FROM player_cannons WHERE player_id = $1 AND equipped > 0 ORDER BY cannon_type ASC',
       [playerId]
     );
     let totalCannonsEq = cannonsEqRes.rows.reduce((s, r) => s + (r.equipped || 0), 0);
@@ -111,11 +111,11 @@ router.post('/select', authMiddleware, async (req, res) => {
       }
     }
 
-    // ── MOVE OVER-EQUIPPED PLANKS TO STORAGE (elite first) ──
+    // ── MOVE OVER-EQUIPPED PLANKS TO STORAGE (standard first, keep elit planks) ──
     const planksEqRes = await pool.query(
       `SELECT plank_type, equipped FROM player_planks 
        WHERE player_id = $1 AND equipped > 0 
-       ORDER BY CASE plank_type WHEN 'elit' THEN 1 ELSE 2 END`,
+       ORDER BY CASE plank_type WHEN 'elit' THEN 2 ELSE 1 END`,
       [playerId]
     );
     let totalPlanksEq = planksEqRes.rows.reduce((s, r) => s + (r.equipped || 0), 0);

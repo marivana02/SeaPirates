@@ -13,4 +13,29 @@ function getLocalDateString(date) {
   return formatter.format(date || new Date());
 }
 
-module.exports = { getCurrentWeekString, getLocalDateString };
+function getLocalDayOfMonth(date) {
+  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Istanbul', day: 'numeric' });
+  return parseInt(formatter.format(date || new Date()), 10);
+}
+
+function getLocalMonthString(date) {
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit' });
+  return formatter.format(date || new Date());
+}
+
+function getDaysInLocalMonth(date) {
+  const d = date || new Date();
+  const formatterYear = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Istanbul', year: 'numeric' });
+  const formatterMonth = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Istanbul', month: 'numeric' });
+  const y = parseInt(formatterYear.format(d), 10);
+  const m = parseInt(formatterMonth.format(d), 10);
+  return new Date(y, m, 0).getDate();
+}
+
+module.exports = {
+  getCurrentWeekString,
+  getLocalDateString,
+  getLocalDayOfMonth,
+  getLocalMonthString,
+  getDaysInLocalMonth
+};

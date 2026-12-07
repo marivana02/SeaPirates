@@ -22,11 +22,13 @@ const { initPvPTarget } = require('./target');
 
 router.post('/start', authMiddleware, async (req, res) => {
   const playerId = req.player.id;
+  const lockId = acquireAttackLock(playerId);
+  if (!lockId) return res.status(429).json({ error: 'Combat operation already in progress' });
   try {
     const existingRes = await pool.query('SELECT * FROM active_fights WHERE player_id = $1', [playerId]);
     if (existingRes.rows.length > 0) {
       const existing = existingRes.rows[0];
-      if (Date.now() - new Date(existing.last_activity).getTime() < FIGHT_TIMEOUT_MS) {
+      if (existing.is_pvp && Date.now() - new Date(existing.last_activity).getTime() < FIGHT_TIMEOUT_MS) {
         const playerCooldownMs = await calculatePlayerCooldownMs(pool, playerId, existing.is_tower);
         let pvpResult = { pvpOpponentId: null, pvpOpponentRankBadge: null, pvpOpponentRankName: null, pvpOpponentMainRankBadge: null, pvpOpponentMainRankName: null, opponentReloadMs: null };
             const pInfo = await pool.query('SELECT pvp_target_id, level, ship_level, visual_ship_level, active_design FROM players WHERE id = $1', [playerId]);
@@ -51,7 +53,6 @@ router.post('/start', authMiddleware, async (req, res) => {
     const pRes = await pool.query('SELECT id, hp, max_hp, level, username, display_name, ship_level, visual_ship_level, active_design, pvp_target_id, current_map_level FROM players WHERE id = $1', [playerId]);
     if (pRes.rows.length === 0) return res.status(404).json({ error: 'Player not found' });
     const pInfo = pRes.rows[0];
-    if (pInfo.hp <= 0) return res.status(400).json({ error: 'Your ship is sunk! You cannot enter combat without repairing first.' });
 
     const cannonCheck = await pool.query('SELECT COALESCE(SUM(equipped), 0) as total FROM player_cannons WHERE player_id = $1 AND equipped > 0', [playerId]);
     if (parseInt(cannonCheck.rows[0].total) === 0) return res.status(400).json({ error: 'No cannons equipped! Please equip cannons from the equipment screen first.', noCannons: true });
@@ -60,6 +61,10 @@ router.post('/start', authMiddleware, async (req, res) => {
     if (!targetNpc) {
       return res.status(400).json({ error: 'PvP target player is no longer active!' });
     }
+
+    // PvP düellosunda her iki gemi de her zaman FULL HP (max_hp) ile başlar
+    const fullPlayerHp = Math.max(1000, parseInt(pInfo.max_hp) || 10000);
+    await pool.query('UPDATE players SET hp = $1 WHERE id = $2', [fullPlayerHp, playerId]);
 
     const playerCooldownMs = await calculatePlayerCooldownMs(pool, playerId, false);
 
@@ -79,7 +84,7 @@ router.post('/start', authMiddleware, async (req, res) => {
     `, [
       playerId, targetNpc.name, targetNpc.hp, targetNpc.hp,
       targetNpc.damage || 0, targetNpc.gold || 0, targetNpc.pearl || 0, targetNpc.xp || 0,
-      pInfo.hp, pInfo.max_hp, 0, pInfo.current_map_level || 1, false, false,
+      fullPlayerHp, fullPlayerHp, 0, pInfo.current_map_level || 1, false, false,
       false, null, targetNpc.fullImg || null, targetNpc.damagedImg || null,
       false, true
     ]);
@@ -89,7 +94,7 @@ router.post('/start', authMiddleware, async (req, res) => {
     res.json({
       message: 'Battle started', npcName: targetNpc.name,
       npcHp: targetNpc.hp, npcMaxHp: targetNpc.hp,
-      playerHp: pInfo.hp, playerMaxHp: pInfo.max_hp, isTower: false, isPvP: true,
+      playerHp: fullPlayerHp, playerMaxHp: fullPlayerHp, isTower: false, isPvP: true,
       fullImg: targetNpc.fullImg || null, damagedImg: targetNpc.damagedImg || null,
       isAdmiral: false, isTiamat: false, playerCooldownMs, ...pvpResult,
       ship_level: pInfo.ship_level, visual_ship_level: pInfo.visual_ship_level, active_design: pInfo.active_design
@@ -97,6 +102,8 @@ router.post('/start', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
+  } finally {
+    releaseAttackLock(playerId, lockId);
   }
 });
 
@@ -132,24 +139,42 @@ router.post('/attack', authMiddleware, async (req, res) => {
         return res.json({ state: 'ongoing', npcHp: parseInt(fightRow.npc_hp), npcMaxHp: parseInt(fightRow.npc_max_hp), playerHp: parseInt(fightRow.player_hp), playerDamage: 0, npcDamage: 0, elpGained: 0, consumed: { ammo: 0, barut: 0, zirh: 0 }, opponentConsumed: { barut: 0, zirh: 0, ammoId: null } });
       }
       lastOpponentAttack.set(playerId, now);
+
+      let npcDamage = simResult.npcDamage || 0;
+      if (npcDamage > 0) {
+        const oppVariance = 0.93 + (Math.random() * 0.14);
+        npcDamage = Math.round(npcDamage * oppVariance);
+      }
+      let fight = { npcHp: parseInt(fightRow.npc_hp), playerHp: parseInt(fightRow.player_hp), npcMaxHp: parseInt(fightRow.npc_max_hp) };
+      fight.playerHp -= npcDamage;
+      if (fight.playerHp < 0) fight.playerHp = 0;
+
       await pool.query('BEGIN');
       try {
         await deductOpponentInventory(pool, opponentId, simResult);
-        await pool.query('UPDATE active_fights SET last_activity = CURRENT_TIMESTAMP WHERE player_id = $1', [playerId]);
+        await pool.query('UPDATE players SET hp = $1 WHERE id = $2', [fight.playerHp, playerId]);
+        await pool.query('UPDATE active_fights SET player_hp = $1, last_activity = CURRENT_TIMESTAMP WHERE player_id = $2', [fight.playerHp, playerId]);
+
+        let result;
+        if (fight.playerHp === 0) {
+          clearBotLoadout(playerId);
+          result = await handlePvPPlayerDeath(pool, { fight, playerId, playerDamage: 0, gainedElp: 0, actualCannonsFired: 0, useBarut: false, useZirh: false, npcUseBarut: simResult.npcUseBarut, npcUseZirh: simResult.npcUseZirh, npcAmmoId: simResult.npcAmmoId, actualNpcDamage: npcDamage });
+        } else {
+          result = {
+            state: 'ongoing', npcHp: fight.npcHp, npcMaxHp: fight.npcMaxHp, playerHp: fight.playerHp, playerDamage: 0, npcDamage: npcDamage,
+            elpGained: 0, weeklyBossDamageDealt: 0,
+            consumed: { ammo: 0, barut: 0, zirh: 0 },
+            opponentConsumed: { barut: simResult.npcUseBarut ? 1 : 0, zirh: simResult.npcUseZirh ? 1 : 0, ammoId: simResult.npcAmmoId },
+            opponentReloadMs,
+            npcCannons: simResult.npcCannons
+          };
+        }
         await pool.query('COMMIT');
+        return res.json(result);
       } catch (e) {
         await pool.query('ROLLBACK');
         throw e;
       }
-      res.json({
-        state: 'ongoing', npcHp: parseInt(fightRow.npc_hp), npcMaxHp: parseInt(fightRow.npc_max_hp), playerHp: parseInt(fightRow.player_hp), playerDamage: 0, npcDamage: simResult.npcDamage,
-        elpGained: 0,
-        consumed: { ammo: 0, barut: 0, zirh: 0 },
-        opponentConsumed: { barut: simResult.npcUseBarut ? 1 : 0, zirh: simResult.npcUseZirh ? 1 : 0, ammoId: simResult.npcAmmoId },
-        opponentReloadMs,
-        npcCannons: simResult.npcCannons
-      });
-      return;
     }
 
     const simResult = await simulatePvPOpponent(pool, opponentId, pDbInfo.level || 1, currentEvent, playerId);

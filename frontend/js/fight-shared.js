@@ -1,22 +1,30 @@
-﻿    /* ══════════════════════════════════════════════
+    /* ══════════════════════════════════════════════
         v12 — showPage awaits _playerDataPromise
     ══════════════════════════════════════════════ */
     const audioPool = {};
+    const _lastSoundTime = {};
 
     function getAudio(src, vol) {
       if (!audioPool[src]) audioPool[src] = [];
       const pool = audioPool[src];
       let a = pool.find(a => a.ended || a.paused);
       if (!a) {
-        a = new Audio(src);
-        a.volume = vol;
-        pool.push(a);
+        if (pool.length < 3) {
+          a = new Audio(src);
+          a.volume = vol;
+          pool.push(a);
+        } else {
+          a = pool[0];
+        }
       }
       return a;
     }
 
     function playSound(name) {
       if (localStorage.getItem('sp_setting_sound') === 'false') return;
+      const now = performance.now();
+      if (_lastSoundTime[name] && now - _lastSoundTime[name] < 95) return;
+      _lastSoundTime[name] = now;
       try {
         const a = name === 'firePlayer' ? getAudio('assets/audio/sounds/cannonfire1.mp3', 0.35)
                : name === 'fireNpc' ? getAudio('assets/audio/sounds/cannonfire2.mp3', 0.15)
@@ -28,10 +36,27 @@
       } catch(e) {}
     }
 
+    let _sharedAudioCtx = null;
+    function getSharedAudioContext() {
+      try {
+        if (!_sharedAudioCtx || _sharedAudioCtx.state === 'closed') {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) _sharedAudioCtx = new AudioCtx();
+        }
+        if (_sharedAudioCtx && _sharedAudioCtx.state === 'suspended') {
+          _sharedAudioCtx.resume().catch(() => {});
+        }
+        return _sharedAudioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
     function playFireSound(durationSec = 1.3) {
       if (localStorage.getItem('sp_setting_sound') === 'false') return;
       try {
-        const actx = new (window.AudioContext || window.webkitAudioContext)();
+        const actx = getSharedAudioContext();
+        if (!actx) return;
         
         // 1. Noise Generator (Brown + White noise mix)
         const bufSize = Math.floor(actx.sampleRate * durationSec);
@@ -100,13 +125,18 @@
         noiseNode.start();
         subOsc.start();
         
-        // Stop LFO and sources
+        // Stop LFO and disconnect nodes
         setTimeout(() => {
           try {
             noiseNode.stop();
             subOsc.stop();
             lfo.stop();
-            actx.close();
+            noiseNode.disconnect();
+            subOsc.disconnect();
+            lfo.disconnect();
+            filter.disconnect();
+            mainGain.disconnect();
+            subGain.disconnect();
           } catch(e) {}
         }, durationSec * 1000 + 100);
         
@@ -118,9 +148,12 @@
     const gCtx = gCanvas ? gCanvas.getContext('2d') : null;
     let gProj = [];
     let gParts = [];
+    const MAX_PARTICLES = 110;
+    const _shipCenterCache = new Map();
     gParts._rawPush = Array.prototype.push;
     gParts.push = function(...args) {
       if (localStorage.getItem('sp_setting_particles') === 'false') return this.length;
+      if (this.length >= MAX_PARTICLES) return this.length;
       return this._rawPush(...args);
     };
 
@@ -129,6 +162,7 @@
       if (!gCanvas || !bf) return;
       gCanvas.width = bf.clientWidth;
       gCanvas.height = bf.clientHeight;
+      _shipCenterCache.clear();
     }
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
@@ -315,13 +349,23 @@
     GULLE_OS[5] = buildTiamatBreath();
     const GULLE_SIZE = { 1: 5, 2: 5, 3: 7, 4: 8, 5: 12 };
 
-    /* Gemi merkez noktasını al */
+    /* Gemi merkez noktasını al (PvP hareketli modda canlı koordinat, sabit modda 450ms önbellekli) */
     function getShipCenter(nodeId) {
+      if (window._pvpDynamicPos && window._pvpDynamicPos[nodeId]) {
+        return window._pvpDynamicPos[nodeId];
+      }
+      const now = performance.now();
+      const cached = _shipCenterCache.get(nodeId);
+      const cacheTtl = (typeof npc !== 'undefined' && npc && npc.isPvP) ? 32 : 450;
+      if (cached && (now - cached.ts) < cacheTtl) {
+        return cached.pos;
+      }
       const bf = document.getElementById('battlefield');
       const node = document.getElementById(nodeId);
-      const img = node ? node.querySelector('.ship-img') : null;
+      if (!bf || !node) return { x: 0, y: 0 };
+      const img = node.querySelector('.ship-img');
       const br = bf.getBoundingClientRect();
-      const nr = img ? img.getBoundingClientRect() : (node ? node.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 });
+      const nr = img ? img.getBoundingClientRect() : node.getBoundingClientRect();
       
       const isWeeklyBoss = localStorage.getItem('sp_combat_is_weekly_boss') === 'true';
       const isAdmiral = npc && npc.name && npc.name.toLowerCase().includes('admiral');
@@ -338,10 +382,12 @@
         }
       }
       
-      return {
+      const pos = {
         x: nr.left - br.left + nr.width * 0.5,
         y: nr.top - br.top + nr.height * yFactor
       };
+      _shipCenterCache.set(nodeId, { pos, ts: now });
+      return pos;
     }
 
 
@@ -480,6 +526,7 @@
               alpha: 0.8 + Math.random() * 0.2,
               decay: decay * (0.85 + Math.random() * 0.3),
               color, isFlame: true,
+              targetNodeId: toId,
               growth: 0.14 + Math.random() * 0.16,
               gravity: -0.01 + Math.random() * 0.02
             });
@@ -495,14 +542,27 @@
 
       for (let i = 0; i < count; i++) {
         setTimeout(() => {
-          const spread = (Math.random() - 0.5) * 18;
+          if (!active) return;
+          const liveFrom = getShipCenter(fromId);
+          const liveTo = getShipCenter(toId);
+          const isPvpLive = !!(typeof npc !== 'undefined' && npc && npc.isPvP);
+          const shotDist = Math.hypot(liveTo.x - liveFrom.x, liveTo.y - liveFrom.y);
+          const arcH = isPvpLive ? Math.min(44, Math.max(16, shotDist * 0.22)) : 58;
+          const spread = isPvpLive ? (Math.random() - 0.5) * 4 : (Math.random() - 0.5) * 18;
+          const liveCx2 = (liveFrom.x + liveTo.x) / 2 + (isPvpLive ? spread : ((Math.random() - 0.5) * 20 + spread));
+          const liveCy2 = (liveFrom.y + liveTo.y) / 2 - arcH;
           gProj.push({
             ammo: ammoType,
-            sx: from.x, sy: from.y,
-            ex: to.x, ey: to.y,
-            cx2: cx2 + spread, cy2: cy2,
+            fromId: fromId,
+            toId: toId,
+            isPvp: isPvpLive,
+            sx: liveFrom.x, sy: liveFrom.y,
+            ex: liveTo.x, ey: liveTo.y,
+            spreadX: isPvpLive ? (Math.random() - 0.5) * 4 : (Math.random() - 0.5) * 12,
+            spreadY: isPvpLive ? (Math.random() - 0.5) * 4 : (Math.random() - 0.5) * 10,
+            cx2: liveCx2, cy2: liveCy2,
             startTime: performance.now(),
-            duration: isTiamatFiring ? 700 : 1500,
+            duration: isTiamatFiring ? 700 : (isPvpLive ? 650 : 1500),
             done: false
           });
           if (isTiamatFiring) {
@@ -527,8 +587,8 @@
       }
     }
 
-    /* Gülle çizim */
-    function drawGulle(ammo, x, y, t, sx, sy) {
+    /* Gülle çizim (yoğun sahnede GPU yoran shadowBlur'u otomatik kapatır) */
+    function drawGulle(ammo, x, y, t, sx, sy, highLoad) {
       const os = GULLE_OS[ammo];
       const size = GULLE_SIZE[ammo];
       if (!os || !size) return;
@@ -536,37 +596,20 @@
 
       gCtx.translate(x, y);
 
-      if (ammo === 3) {
-        const pulse = 0.6 + Math.sin(t * Math.PI * 14) * 0.4;
-        gCtx.shadowColor = '#ffd700';
-        gCtx.shadowBlur = 10 * pulse;
-        gCtx.rotate(t * Math.PI * 5);
-        gCtx.strokeStyle = `rgba(255,190,0,${0.35 * pulse})`;
-        gCtx.lineWidth = 1;
-        gCtx.beginPath(); gCtx.arc(0, 0, size * 0.9, 0, Math.PI * 1.5); gCtx.stroke();
-        gCtx.rotate(-t * Math.PI * 5);
+      if (!highLoad) {
+        if (ammo === 3) {
+          const pulse = 0.6 + Math.sin(t * Math.PI * 14) * 0.4;
+          gCtx.shadowColor = '#ffd700';
+          gCtx.shadowBlur = 8 * pulse;
         } else if (ammo === 4) {
           const pulse = 0.7 + Math.sin(t * Math.PI * 12) * 0.3;
           gCtx.shadowColor = '#ff2200';
-          gCtx.shadowBlur = 22 * pulse;
-          gCtx.rotate(t * Math.PI * 4);
-          gCtx.strokeStyle = `rgba(255,150,0,${0.5 * pulse})`;
-          gCtx.lineWidth = 2.5;
-          gCtx.beginPath(); gCtx.arc(0, 0, size * 1.1, 0, Math.PI * 0.9); gCtx.stroke();
-          gCtx.strokeStyle = `rgba(255,50,0,${0.3 * pulse})`;
-          gCtx.lineWidth = 1.5;
-          gCtx.beginPath(); gCtx.arc(0, 0, size * 1.35, Math.PI * 0.3, Math.PI * 1.2); gCtx.stroke();
-          gCtx.rotate(-t * Math.PI * 4);
-          gCtx.shadowColor = '#ff6600';
-          gCtx.shadowBlur = 8;
+          gCtx.shadowBlur = 14 * pulse;
         } else if (ammo === 5) {
-          // Tiamat ateş topu — parlayan ateş küresi
           const pulse = 0.8 + Math.sin(t * Math.PI * 18) * 0.2;
           gCtx.shadowColor = '#ff4400';
-          gCtx.shadowBlur = 20 * pulse;
-        } else {
-        gCtx.shadowColor = 'rgba(0,0,0,0.5)';
-        gCtx.shadowBlur = 4;
+          gCtx.shadowBlur = 14 * pulse;
+        }
       }
 
       gCtx.drawImage(os, -size, -size, size * 2, size * 2);
@@ -632,24 +675,44 @@
 
     /* Ana canvas döngüsü */
     function gLoop() {
-      if (!active || !gCtx || !gCanvas) return;
+      if (!gCtx || !gCanvas) return;
+      if (!active && gProj.length === 0 && gParts.length === 0) {
+        gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+        return;
+      }
       gCtx.clearRect(0, 0, gCanvas.width, gCanvas.height);
 
       const now = performance.now();
       const playerCenter = getShipCenter('player-node');
+      const highLoad = gProj.length > 10 || gParts.length > 35;
+      const trailSteps = highLoad ? 2 : 4;
       
       // Gülleler
       for (let i = gProj.length - 1; i >= 0; i--) {
         const p = gProj[i];
-        if (p.done) { gProj.splice(i, 1); continue; }
+        if (p.done) {
+          gProj[i] = gProj[gProj.length - 1];
+          gProj.pop();
+          continue;
+        }
 
         const elapsed = now - p.startTime;
         const t = Math.min(1.0, elapsed / p.duration); // Delta-time bazlı t hesabı
 
+        // Hareketli PvP modunda güllenin hedef noktasını rakip geminin anlık konumuna mesafeye uyumlu yayla güncelle
+        if (p.toId && window._pvpDynamicPos && window._pvpDynamicPos[p.toId]) {
+          const liveTarget = window._pvpDynamicPos[p.toId];
+          p.ex = liveTarget.x + (p.spreadX || 0);
+          p.ey = liveTarget.y + (p.spreadY || 0);
+          const curDist = Math.hypot(p.ex - p.sx, p.ey - p.sy);
+          const arcH = p.isPvp ? Math.min(44, Math.max(16, curDist * 0.22)) : 55;
+          p.cx2 = (p.sx + p.ex) * 0.5 + (p.spreadX || 0);
+          p.cy2 = (p.sy + p.ey) * 0.5 - arcH;
+        }
+
         if (t >= 1.0) {
           p.done = true;
           createExplosion(p.ex, p.ey, p.ammo);
-          // patlama anında ekran titremesi kaldırıldı
           continue;
         }
 
@@ -658,7 +721,7 @@
           : bezier(t, p.sx, p.sy, p.cx2, p.cy2, p.ex, p.ey);
 
         // İz
-        for (let k = 1; k <= 4; k++) {
+        for (let k = 1; k <= trailSteps; k++) {
           const tp = Math.max(0, t - k * 0.03);
           const tp2 = p.ammo === 5
             ? { x: p.sx + (p.ex - p.sx) * tp, y: p.sy + (p.ey - p.sy) * tp }
@@ -668,20 +731,12 @@
           
           if (p.ammo === 4) {
             gCtx.fillStyle = `rgba(255,${150 - k * 30},0,${(0.35 - k * 0.06) * (1 - t * 0.4)})`;
-            gCtx.shadowColor = '#ff4400';
-            gCtx.shadowBlur = 6;
           } else if (p.ammo === 5) {
             gCtx.fillStyle = `rgba(255,${200 - k * 40},${40 - k * 10},${(0.45 - k * 0.08) * (1 - t * 0.3)})`;
-            gCtx.shadowColor = '#ff2200';
-            gCtx.shadowBlur = 8;
           } else if (p.ammo === 3) {
             gCtx.fillStyle = '#ffa500';
-            gCtx.shadowColor = '#ffd700';
-            gCtx.shadowBlur = 4;
           } else {
             gCtx.fillStyle = '#888';
-            gCtx.shadowColor = '#555';
-            gCtx.shadowBlur = 1;
           }
           
           gCtx.beginPath();
@@ -690,7 +745,7 @@
           gCtx.restore();
         }
 
-        drawGulle(p.ammo, pos.x, pos.y, t, p.sx, p.sy);
+        drawGulle(p.ammo, pos.x, pos.y, t, p.sx, p.sy, highLoad);
 
         // Tiamat ateş topu uçuşu — hafif kıvılcım izi
         if (p.ammo === 5 && Math.random() > 0.5) {
@@ -740,10 +795,11 @@
         pt.x += pt.vx;
         pt.y += pt.vy;
 
-        // Tiamat alevlerinin oyuncu gemisine çarptığını kontrol et
-        if (pt.isFlame && pt.vx < 0 && playerCenter) {
-          const dx = pt.x - playerCenter.x;
-          const dy = pt.y - playerCenter.y;
+        // Tiamat alevlerinin hedef gemiye (oyuncu veya etraftaki müttefik gemi) çarptığını kontrol et
+        const flameCenter = pt.targetNodeId ? getShipCenter(pt.targetNodeId) : playerCenter;
+        if (pt.isFlame && pt.vx < 0 && flameCenter) {
+          const dx = pt.x - flameCenter.x;
+          const dy = pt.y - flameCenter.y;
           const distToPlayer = Math.sqrt(dx * dx + dy * dy);
           if (distToPlayer < 45) {
             // Çarpma anında kıvılcım (splash) saç
@@ -772,7 +828,8 @@
         pt.alpha -= pt.decay;
         
         if (pt.alpha <= 0) {
-          gParts.splice(i, 1);
+          gParts[i] = gParts[gParts.length - 1];
+          gParts.pop();
           continue;
         }
 
@@ -781,14 +838,18 @@
         gCtx.fillStyle = pt.color + pt.alpha + ')';
         
         if (pt.isEmber) {
-          gCtx.shadowColor = '#ff4400';
-          gCtx.shadowBlur = 3;
+          if (!highLoad) {
+            gCtx.shadowColor = '#ff4400';
+            gCtx.shadowBlur = 3;
+          }
           gCtx.fillStyle = '#ffaa33';
           gCtx.globalAlpha = pt.alpha * 0.8;
           gCtx.beginPath(); gCtx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2); gCtx.fill();
         } else if (pt.isFlame) {
-          gCtx.shadowColor = 'rgba(230, 60, 0, 0.4)';
-          gCtx.shadowBlur = 8 * pt.alpha;
+          if (!highLoad) {
+            gCtx.shadowColor = 'rgba(230, 60, 0, 0.4)';
+            gCtx.shadowBlur = 6 * pt.alpha;
+          }
           
           const grad = gCtx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, pt.radius * 2.0);
           if (pt.color.includes('255,255,255')) { // Core hot yellow/white
@@ -890,17 +951,19 @@
           const currentHpPct = (data.hp / data.max_hp) * 100;
           const targetImageName = (currentHpPct <= 50) ? '11.png' : '3.png';
           
-          let shipImgSrc;
+          let shipBaseFolder;
           if (activeDesign) {
             const designFolder = activeDesign === 'kristal_queen' ? 'kristalquen' : activeDesign;
-            shipImgSrc = `assets/items/shop/${designFolder}/${targetImageName}`;
+            shipBaseFolder = `assets/items/shop/${designFolder}`;
           } else if (displayLvl > 0) {
-            shipImgSrc = `assets/ships/elitship/elit${displayLvl}/images/${targetImageName}`;
+            shipBaseFolder = `assets/ships/elitship/elit${displayLvl}/images`;
           } else {
-            shipImgSrc = `assets/ships/elitship/default/${targetImageName}`;
+            shipBaseFolder = `assets/ships/elitship/default`;
           }
+          window._playerShipBaseFolder = shipBaseFolder;
+          const shipImgSrc = `${shipBaseFolder}/${targetImageName}`;
           const playerShipImg = document.querySelector('.player-wrap .ship-img');
-          if (playerShipImg) {
+          if (playerShipImg && !(npc && npc.isPvP)) {
             playerShipImg.onload = repositionFires;
             playerShipImg.onerror = function(){ this.onerror = null; };
             playerShipImg.src = shipImgSrc;
@@ -974,7 +1037,10 @@
       
       if (isWeeklyBoss) {
         const bossDmg = Number(localStorage.getItem('sp_boss_dmg_dealt') || 0);
-        document.getElementById('npc-hp-txt').textContent = 'Vurulan Hasar: ' + fmt(bossDmg);
+        const dmgLabel = (typeof t === 'function' && t('weekly_boss_dmg_dealt') !== 'weekly_boss_dmg_dealt')
+          ? t('weekly_boss_dmg_dealt')
+          : 'Damage Dealt';
+        document.getElementById('npc-hp-txt').textContent = dmgLabel + ': ' + fmt(bossDmg);
       } else {
         document.getElementById('npc-hp-txt').textContent = fmt(Math.ceil(npc.hp)) + ' / ' + fmt(npc.maxHp);
       }
@@ -1002,11 +1068,12 @@
       }
 
       // NPC Yelken Düşürme (HP <= 50% ise -> 9.png, aksi halde -> 1.png) veya Kule Hasarlı görseli - Darbe anında anlık geçiş
+      // PvP hareketli modda 8 yönlü görselleri fight-pvp.js kendi yönetir (çakışma önlenir)
       const npcImg = document.getElementById('npc-img');
-      if (npcImg && npcImg.src) {
+      if (npcImg && npcImg.src && !npc.isPvP) {
         if (isWeeklyBoss || isTiamat) {
           // Boss hasar görsel geçişi yok
-        } else if ((npc.isTower || npc.isPvP) && npc.fullImg) {
+        } else if (npc.isTower && npc.fullImg) {
           const target = (np <= 50 && npc.damagedImg) ? npc.damagedImg : npc.fullImg;
           const targetUrl = new URL(target, window.location.origin).href;
           if (npcImg.src !== targetUrl) {
@@ -1031,7 +1098,7 @@
 
       // Oyuncu Yelken Düşürme (HP <= 50% ise -> 11.png, aksi halde -> 3.png) - Darbe anında anlık geçiş
       const playerShipImg = document.querySelector('.player-wrap .ship-img');
-      if (playerShipImg && playerShipImg.src) {
+      if (playerShipImg && playerShipImg.src && !npc.isPvP) {
         const parts = playerShipImg.src.split('/');
         const last = parts[parts.length - 1];
         const match = last.match(/^(\d+)\.png$/);
@@ -1050,6 +1117,9 @@
       toggleFire('player-fire', pp <= 50);
       toggleFire('npc-fire', np <= 50);
     }
+    window.addEventListener('languageChanged', function () {
+      try { if (typeof refreshHP === 'function') refreshHP(); } catch (_) {}
+    });
 
     function fmt(n) { return Number(n).toLocaleString('en-US'); }
     function toggleSmoke(id, on) { const el = document.getElementById(id); if (!el) return; if (on) { el.classList.add('visible'); el.style.opacity = '1'; } else { el.classList.remove('visible'); el.style.opacity = '0'; } }
@@ -1059,11 +1129,22 @@
     }
 
     function repositionFires() {
+      const isPvpLive = !!(typeof npc !== 'undefined' && npc && npc.isPvP);
       ['player', 'npc'].forEach(side => {
         const wrap = document.querySelector(`.${side}-wrap`);
         const img = wrap ? wrap.querySelector('.ship-img') : null;
         const fire = document.getElementById(`${side}-fire`);
         if (!wrap || !img || !fire) return;
+        if (isPvpLive) {
+          const rw = img.offsetWidth || 60;
+          const rh = img.offsetHeight || 60;
+          fire.style.left = (img.offsetLeft || 0) + 'px';
+          fire.style.top = ((img.offsetTop || 0) + Math.round(rh * 0.15)) + 'px';
+          fire.style.width = rw + 'px';
+          fire.style.height = Math.round(rh * 0.85) + 'px';
+          fire.style.transform = 'none';
+          return;
+        }
         const wr = wrap.getBoundingClientRect();
         const ir = img.getBoundingClientRect();
         const rw = ir.width;
@@ -1082,62 +1163,186 @@
       // no-op
     }
 
-    /* Hasar sayısı — geminin üstünde sabit, renk+ikon desteği */
+    /* Hasar sayısı — herkesin tekil hasarı bağımsız olarak üst üste/yan yana görünür, silinmez ve toplanmaz */
     function spawnDmg(nodeId, amount, color, icon) {
-      playSound('explosion'); // Gülle çarpma / patlama sesi!
-      const parent = document.getElementById('battlefield');
-      const pr = parent.getBoundingClientRect();
-      let left, top;
-      const isTiamatHit = nodeId === 'npc-node' && localStorage.getItem('sp_combat_is_tiamat') === 'true';
-      if (isTiamatHit) {
-        const cv = document.getElementById('npc-img');
-        const cr = cv.getBoundingClientRect();
-        left = cr.left - pr.left + cr.width * 0.5;
-        top = cr.top - pr.top + cr.height * 0.35;
-      } else {
-        const node = document.getElementById(nodeId);
-        const nr = node.getBoundingClientRect();
-        left = nr.left - pr.left + nr.width * 0.5;
-        top = nr.top - pr.top - 18;
+      playSound('explosion'); // Gülle çarpma / patlama sesi (throttled)
+      const isPvpLive = !!(typeof npc !== 'undefined' && npc && npc.isPvP);
+
+      // Hareketli PvP'de hasar yazısını doğrudan gemi düğümünün üstüne bağla (sıfır kayma, tam gemi üstünde)
+      if (isPvpLive) {
+        const shipNode = document.getElementById(nodeId);
+        if (shipNode) {
+          const el = document.createElement('div');
+          el.className = 'dmg-static';
+          el.style.left = '50%';
+          el.style.top = '-18px';
+          el.innerHTML = (icon ? `<span class="dmg-icon">${icon}</span>` : '')
+            + `<span class="dmg-val" style="color:${color}">${fmt(amount)}</span>`;
+          shipNode.appendChild(el);
+          setTimeout(() => el.remove(), 1450);
+          return;
+        }
       }
+
+      const parent = document.getElementById('battlefield');
+      if (!parent) return;
+
+      const center = getShipCenter(nodeId);
+      if (!center || (center.x === 0 && center.y === 0)) return;
+
+      // Aynı hedefe çok oyuncu aynı anda vurduğunda herkesin kendi tekil hasarı görünsün (hafif dağılım ile üst üste binebilir)
+      const isBossNode = nodeId === 'npc-node' && !isPvpLive;
+      const jitterX = isBossNode ? Math.round((Math.random() - 0.5) * 52) : Math.round((Math.random() - 0.5) * 14);
+      const jitterY = isBossNode ? Math.round((Math.random() - 0.5) * 32) : 0;
+
       const el = document.createElement('div');
       el.className = 'dmg-static';
-      el.style.left = left + 'px';
-      el.style.top = top + 'px';
+      el.style.left = (center.x + jitterX) + 'px';
+      el.style.top = (center.y - 32 + jitterY) + 'px';
       el.innerHTML = (icon ? `<span class="dmg-icon">${icon}</span>` : '')
         + `<span class="dmg-val" style="color:${color}">${fmt(amount)}</span>`;
       parent.appendChild(el);
-      setTimeout(() => el.remove(), 1600);
+      setTimeout(() => el.remove(), 1450);
     }
 
-    /* Preload one hit frame (cache için) */
-    (function() { var _ = new Image(); _.src = 'assets/effects/fight/atack/1.png'; })();
+    /* Patlama karelerini belleğe bir kez preload et ve hedef başına tek DOM elementi yeniden kullan (60 FPS garantisi) */
+    const _hitFrameUrls = [];
+    const _activeHitAnims = new Map();
+    (function() {
+      for (var i = 0; i < 24; i++) {
+        var u = 'assets/effects/fight/atack/' + (i * 2 + 1) + '.png';
+        _hitFrameUrls.push(u);
+        var img = new Image();
+        img.src = u;
+      }
+    })();
 
     function playHitAnim(nodeId) {
-      let imgEl;
-      if (nodeId === 'npc-node') imgEl = document.getElementById('npc-img');
-      else if (nodeId === 'player-node') imgEl = document.querySelector('.player-wrap .ship-img');
-      if (!imgEl) return;
+      const isPvpLive = !!(typeof npc !== 'undefined' && npc && npc.isPvP);
+
+      // Hareketli PvP'de çarpma patlamasını doğrudan gemi düğümünün içine (ship-img merkezine) bağla -> sıfır gecikme, %100 gemi üstünde
+      if (isPvpLive) {
+        const shipNode = document.getElementById(nodeId);
+        if (!shipNode) return;
+        const shipImg = shipNode.querySelector('.ship-img');
+        const imgCenterY = shipImg ? Math.round((shipImg.offsetTop || 0) + (shipImg.offsetHeight || 60) * 0.5) : 30;
+        const animSize = 58;
+
+        let state = _activeHitAnims.get(nodeId);
+        if (state && state.el && state.el.parentNode) {
+          state.idx = 0;
+          state.el.style.top = imgCenterY + 'px';
+          return;
+        }
+
+        const el = document.createElement('img');
+        el.style.cssText = 'position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:45;object-fit:contain;will-change:contents;';
+        el.style.top = imgCenterY + 'px';
+        el.style.width = animSize + 'px';
+        el.style.height = animSize + 'px';
+        shipNode.appendChild(el);
+
+        state = { el, idx: 0, timer: null };
+        _activeHitAnims.set(nodeId, state);
+
+        function stepPvp() {
+          if (state.idx >= 24 || !active) {
+            if (state.el.parentNode) state.el.remove();
+            _activeHitAnims.delete(nodeId);
+            return;
+          }
+          state.el.src = _hitFrameUrls[state.idx++];
+          state.timer = setTimeout(stepPvp, 42);
+        }
+        stepPvp();
+        return;
+      }
+
+      const center = getShipCenter(nodeId);
+      if (!center || (center.x === 0 && center.y === 0)) return;
       const parent = document.getElementById('battlefield');
-      const ir = imgEl.getBoundingClientRect();
-      const pr = parent.getBoundingClientRect();
-      const animSize = Math.min(Math.round(Math.min(ir.width, ir.height) * 0.75), 80);
+      if (!parent) return;
+
+      const animSize = nodeId === 'npc-node' ? 68 : 48;
+      const leftPx = Math.round(center.x - animSize * 0.5 + (Math.random() - 0.5) * 16);
+      const topPx = Math.round(center.y - animSize * 0.5 + (Math.random() - 0.5) * 16);
+
+      // Aynı hedef üzerinde zaten aktif bir patlama oynuyorsa yeni DOM elementi açma, mevcut olanı başa sar!
+      let state = _activeHitAnims.get(nodeId);
+      if (state && state.el && state.el.parentNode) {
+        state.idx = 0;
+        state.el.style.left = leftPx + 'px';
+        state.el.style.top = topPx + 'px';
+        return;
+      }
+
       const el = document.createElement('img');
-      el.style.cssText = 'position:absolute;pointer-events:none;z-index:45;object-fit:contain;';
-      el.style.left = Math.round(ir.left - pr.left + ir.width * 0.5 - animSize * 0.5) + 'px';
-      el.style.top = Math.round(ir.top - pr.top + ir.height * 0.35 - animSize * 0.5) + 'px';
+      el.style.cssText = 'position:absolute;pointer-events:none;z-index:45;object-fit:contain;will-change:contents;';
+      el.style.left = leftPx + 'px';
+      el.style.top = topPx + 'px';
       el.style.width = animSize + 'px';
       el.style.height = animSize + 'px';
       parent.appendChild(el);
-      var idx = 0;
-      function nextFrame() {
-        if (idx >= 24 || !active) { el.remove(); return; }
-        el.src = 'assets/effects/fight/atack/' + (idx * 2 + 1) + '.png';
-        idx++;
-        el.onload = el.onerror = function() { setTimeout(nextFrame, 40); };
+
+      state = { el, idx: 0, timer: null };
+      _activeHitAnims.set(nodeId, state);
+
+      function step() {
+        if (state.idx >= 24 || !active) {
+          if (state.el.parentNode) state.el.remove();
+          _activeHitAnims.delete(nodeId);
+          return;
+        }
+        state.el.src = _hitFrameUrls[state.idx++];
+        state.timer = setTimeout(step, 42);
       }
-      nextFrame();
+      step();
     }
+
+    /* Doğal sabit su hattı gemi batırma animasyonu (PvP, NPC, Amiral, Tiamat ve müttefik gemiler)
+       - .ship-img'yi kendi boyutunda sabit overflow:hidden su hattı sahnesine alır;
+       - Böylece gemi hem konumundan/yönünden (scaleX(-1) dahil) kaymaz,
+         hem de alt kesim tam su çizgisinde sabit kalarak yana yatıp suya gömülür. */
+    window.triggerShipSink = function(nodeOrId) {
+      const node = typeof nodeOrId === 'string' ? document.getElementById(nodeOrId) : nodeOrId;
+      if (!node || node.dataset.sinkStarted === '1') return;
+      node.dataset.sinkStarted = '1';
+
+      const img = node.querySelector('.ship-img');
+      if (img && !img.closest('.sink-stage')) {
+        const w = Math.max(40, Math.round(img.offsetWidth || img.getBoundingClientRect().width || 60));
+        const h = Math.max(40, Math.round(img.offsetHeight || img.getBoundingClientRect().height || 60));
+
+        const stage = document.createElement('div');
+        stage.className = 'sink-stage';
+        stage.style.width = w + 'px';
+        stage.style.height = h + 'px';
+
+        const clipBox = document.createElement('div');
+        clipBox.className = 'sink-clip-box';
+
+        const mover = document.createElement('div');
+        mover.className = 'sink-mover' + (node.id === 'npc-node' ? ' tilt-right' : '');
+
+        const waterline = document.createElement('div');
+        waterline.className = 'sink-waterline';
+        const ripple1 = document.createElement('div');
+        ripple1.className = 'sink-ripple r1';
+        const ripple2 = document.createElement('div');
+        ripple2.className = 'sink-ripple r2';
+
+        img.parentNode.insertBefore(stage, img);
+        mover.appendChild(img);
+        clipBox.appendChild(mover);
+        stage.appendChild(clipBox);
+        stage.appendChild(ripple1);
+        stage.appendChild(ripple2);
+        stage.appendChild(waterline);
+      }
+
+      node.classList.add('sinking');
+      try { playSound('explosion'); } catch (_) {}
+    };
 
     /* Slot sistemi */
     const DEFAULT_SLOTS = [
@@ -1295,6 +1500,213 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
       }
     }, 5000);
     
+    // Boss etrafındaki güvenli iç deniz alanı (asla ekran dışına taşmaz, çok oyuncu varsa üst üste kümelenebilir)
+    // Merkez bazlı (translateX(-50%)) olduğu için left %22..%76 aralığı en dar telefonda bile sağdan/soldan taşmaz.
+    const ALLY_SAFE_ZONES = [
+      { leftPct: 46, bottomPx: 105 },
+      { leftPct: 68, bottomPx: 112 },
+      { leftPct: 30, bottomPx: 195 },
+      { leftPct: 52, bottomPx: 185 },
+      { leftPct: 73, bottomPx: 195 },
+      { leftPct: 24, bottomPx: 275 },
+      { leftPct: 44, bottomPx: 265 },
+      { leftPct: 64, bottomPx: 270 },
+      { leftPct: 36, bottomPx: 145 },
+      { leftPct: 58, bottomPx: 148 },
+      { leftPct: 28, bottomPx: 235 },
+      { leftPct: 62, bottomPx: 232 }
+    ];
+
+    function getSafeAllyPosition(pid, idx) {
+      const numId = parseInt(pid) || (idx + 1);
+      const base = ALLY_SAFE_ZONES[idx % ALLY_SAFE_ZONES.length];
+      // Çok sayıda oyuncu aynı bölgeye denk geldiğinde hafif kaydırarak üst üste/yan yana doğal kümele, ama güvenli sınırı asla aşma
+      const jitterX = ((numId * 17 + idx * 7) % 11) - 5; // -5% .. +5%
+      const jitterY = ((numId * 23 + idx * 13) % 25) - 12; // -12px .. +12px
+      const safeLeftPct = Math.max(22, Math.min(75, base.leftPct + jitterX));
+      const safeBottomPx = Math.max(100, Math.min(305, base.bottomPx + jitterY));
+      return {
+        left: safeLeftPct + '%',
+        bottom: safeBottomPx + 'px'
+      };
+    }
+
+    function getAllyShipBattleImg(row) {
+      const hpPct = row.max_hp > 0 ? (row.current_hp / row.max_hp) * 100 : 100;
+      const targetFrame = hpPct <= 50 ? '11.png' : '3.png';
+      if (row.active_design) {
+        const designFolder = row.active_design === 'kristal_queen' ? 'kristalquen' : row.active_design;
+        return `assets/items/shop/${designFolder}/${targetFrame}`;
+      }
+      const cleanLvl = (row.ship_level >= 1 && row.ship_level <= 10) ? row.ship_level : (row.ship_level > 10 ? 10 : 0);
+      const visLvl = row.visual_ship_level != null ? parseInt(row.visual_ship_level) : null;
+      const displayLvl = (visLvl != null && visLvl >= 0 && visLvl <= 10) ? visLvl : cleanLvl;
+      return displayLvl > 0
+        ? `assets/ships/elitship/elit${displayLvl}/images/${targetFrame}`
+        : `assets/ships/elitship/default/${targetFrame}`;
+    }
+
+    function renderSurroundingAllyShips(leaderboard) {
+      const layer = document.getElementById('boss-allies-layer');
+      if (!layer || !Array.isArray(leaderboard)) return;
+
+      // Kendimiz hariç, hayatta olan (current_hp > 0) tüm diğer oyuncuları al (üst üste binebilirler)
+      const others = leaderboard
+        .filter(r => r && r.username !== player.name && parseInt(r.current_hp) > 0)
+        .slice(0, 24);
+
+      const activeIds = new Set();
+
+      others.forEach((row, idx) => {
+        const pid = row.player_id || row.username;
+        const nodeId = `ally-node-${pid}`;
+        activeIds.add(nodeId);
+
+        const pos = getSafeAllyPosition(pid, idx);
+        const curHp = Math.max(0, parseInt(row.current_hp) || 0);
+        const maxHp = Math.max(1, parseInt(row.max_hp) || 10000);
+        const hpPct = Math.max(0, Math.min(100, (curHp / maxHp) * 100));
+        const imgSrc = getAllyShipBattleImg(row);
+        const rankBadge = row.rankBadge || 13;
+        const pvpRankBadge = row.pvpRankBadge || null;
+
+        let node = document.getElementById(nodeId);
+        if (!node || node.dataset.sinking === '1') {
+          if (node) node.remove();
+          node = document.createElement('div');
+          node.id = nodeId;
+          // Bizim gemimizle birebir aynı yapı (.ship-wrap + .ship-info)
+          node.className = 'ship-wrap ally-ship-wrap';
+          node.style.left = pos.left;
+          node.style.bottom = pos.bottom;
+          node.innerHTML = `
+            <img class="ship-img" src="${imgSrc}" alt="Gemi" />
+            <div class="ship-info">
+              <div class="name-row">
+                <img class="rank-icon ally-rank-left" src="assets/ui/rank/rank${rankBadge}.png" alt="" />
+                <div class="ship-name"></div>
+                <img class="rank-icon right ally-rank-right ${pvpRankBadge ? '' : 'hidden'}" src="${pvpRankBadge ? 'assets/ui/pvp-badges/' + pvpRankBadge + '.png' : ''}" alt="" />
+              </div>
+              <div class="ship-pid">#ID:${row.player_id || '—'}</div>
+              <div class="hp-bg">
+                <div class="hp-fill"></div>
+              </div>
+              <div class="hp-txt"></div>
+            </div>
+          `;
+          layer.appendChild(node);
+        }
+
+        const imgEl = node.querySelector('.ship-img');
+        if (imgEl && !imgEl.src.endsWith(imgSrc)) {
+          imgEl.src = imgSrc;
+        }
+        const rankLeftEl = node.querySelector('.ally-rank-left');
+        if (rankLeftEl) {
+          const rSrc = `assets/ui/rank/rank${rankBadge}.png`;
+          if (!rankLeftEl.src.endsWith(rSrc)) rankLeftEl.src = rSrc;
+        }
+        const rankRightEl = node.querySelector('.ally-rank-right');
+        if (rankRightEl) {
+          if (pvpRankBadge) {
+            const pSrc = `assets/ui/pvp-badges/${pvpRankBadge}.png`;
+            if (!rankRightEl.src.endsWith(pSrc)) rankRightEl.src = pSrc;
+            rankRightEl.classList.remove('hidden');
+          } else {
+            rankRightEl.classList.add('hidden');
+          }
+        }
+        const nameEl = node.querySelector('.ship-name');
+        if (nameEl) nameEl.textContent = row.username;
+        const pidEl = node.querySelector('.ship-pid');
+        if (pidEl) pidEl.textContent = `#ID:${row.player_id || '—'}`;
+        const fillEl = node.querySelector('.hp-fill');
+        if (fillEl) {
+          fillEl.style.width = hpPct + '%';
+          fillEl.style.background = hpColor(hpPct);
+        }
+        const hpTxtEl = node.querySelector('.hp-txt');
+        if (hpTxtEl) {
+          hpTxtEl.textContent = fmt(Math.ceil(curHp)) + ' / ' + fmt(maxHp);
+        }
+      });
+
+      // Batan veya savaştan çıkan gemileri batma (.sinking) animasyonuyla sahneden kaldır
+      Array.from(layer.children).forEach(child => {
+        if (!activeIds.has(child.id) && child.dataset.sinking !== '1') {
+          child.dataset.sinking = '1';
+          const fillEl = child.querySelector('.hp-fill');
+          if (fillEl) fillEl.style.width = '0%';
+          const hpTxtEl = child.querySelector('.hp-txt');
+          if (hpTxtEl && hpTxtEl.textContent.includes('/')) {
+            hpTxtEl.textContent = '0 / ' + hpTxtEl.textContent.split('/')[1].trim();
+          }
+          if (typeof triggerShipSink === 'function') triggerShipSink(child);
+          else child.classList.add('sinking');
+          setTimeout(() => { if (child.parentNode) child.remove(); }, 1850);
+        }
+      });
+    }
+
+    function animateSingleAllyAttack(atk) {
+      if (!atk || !active) return;
+      // Kendi saldırımızı zaten doAttack() çiziyor, tekrar çizme
+      if (atk.attackerName === player.name) return;
+
+      const allyNodeId = `ally-node-${atk.attackerId || atk.attackerName}`;
+      const allyEl = document.getElementById(allyNodeId);
+      if (!allyEl) return;
+
+      const TRAVEL_MS = 1620;
+      const ammoType = atk.ammoId || 2;
+      const shots = ammoType === 1 ? 4 : ammoType === 2 ? 5 : 3;
+      fireSalvo(allyNodeId, 'npc-node', ammoType, shots, 80);
+
+      if (atk.damage > 0) {
+        const allyIcon = atk.useBarut
+          ? '<span style="display:inline-flex;align-items:center;gap:3px;"><img src="assets/items/shop/barut-fight.png" style="width:24px;height:24px;object-fit:contain;"></span>'
+          : null;
+        setTimeout(() => {
+          if (!active) return;
+          spawnDmg('npc-node', atk.damage, '#ff4757', allyIcon);
+          playHitAnim('npc-node');
+        }, TRAVEL_MS);
+      }
+    }
+
+    function animateIndependentBossShot(shot) {
+      if (!shot || !active || !shot.bossDamage) return;
+      const TRAVEL_MS = 1620;
+      const isSelfTarget = shot.targetHitName === player.name;
+      const targetNodeId = isSelfTarget ? 'player-node' : `ally-node-${shot.targetHitId}`;
+      const targetEl = document.getElementById(targetNodeId);
+      if (!targetEl) return;
+
+      const bossAmmo = isTiamat ? 5 : 1;
+      const bossShots = isTiamat ? 5 : 1;
+      const bossDelay = isTiamat ? 55 : 0;
+      fireSalvo('npc-node', targetNodeId, bossAmmo, bossShots, bossDelay);
+
+      const hitDelay = isTiamat ? 1050 : TRAVEL_MS;
+      setTimeout(() => {
+        if (!active || !document.getElementById(targetNodeId)) return;
+        spawnDmg(targetNodeId, shot.bossDamage, '#ff4757', null);
+        playHitAnim(targetNodeId);
+        if (isSelfTarget) {
+          if (shot.targetNewHp !== undefined) {
+            player.hp = Math.max(0, shot.targetNewHp);
+          } else {
+            player.hp = Math.max(0, player.hp - shot.bossDamage);
+          }
+          refreshHP();
+          if (player.hp <= 0 && active) {
+            clearInterval(attackInterval);
+            endFight(false, null, false, null, 0);
+          }
+        }
+      }, hitDelay);
+    }
+
     function renderAdmiralLeaderboard(data) {
       npc.hp = data.bossHp;
       npc.maxHp = data.bossMaxHp;
@@ -1302,6 +1714,7 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
 
       const listEl = document.getElementById('admiral-leaderboard-list');
       if (listEl && data.leaderboard) {
+        renderSurroundingAllyShips(data.leaderboard);
         listEl.innerHTML = '';
         data.leaderboard.slice(0, 30).forEach((row, idx) => {
           const isSelf = row.username === player.name;
@@ -1337,6 +1750,20 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
           `;
           listEl.insertAdjacentHTML('beforeend', rowHtml);
         });
+      }
+
+      // Diğer gerçek oyuncuların veya botların kendi top dolum süresine göre yaptığı tüm atışları canlandır
+      if (data.lastAttack) {
+        animateSingleAllyAttack(data.lastAttack);
+      }
+      if (Array.isArray(data.botAttacks) && data.botAttacks.length > 0) {
+        data.botAttacks.forEach((bAtk, i) => {
+          setTimeout(() => animateSingleAllyAttack(bAtk), i * 180);
+        });
+      }
+      // Amiral / Tiamat'ın kendi 2.5sn atış süresine göre rastgele bir gemiye yaptığı atışı canlandır
+      if (data.bossShot) {
+        animateIndependentBossShot(data.bossShot);
       }
       
       if (data.bossHp <= 0 && active) {
@@ -1532,7 +1959,8 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
     async function doAttack() {
       if (!active) return;
       const now = Date.now();
-      const playerReady = now - lastPlayerAttack >= (player.cooldownMs || 4000) - 100;
+      const cd = player.cooldownMs || 4000;
+      const playerReady = now - lastPlayerAttack >= cd - 100;
       if (!playerReady) return;
       if (_attackInFlight) return;
       _attackInFlight = true;
@@ -1584,7 +2012,9 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
           const nextNpcHp = data.npcHp;
           if (data.npcMaxHp) npc.maxHp = data.npcMaxHp;
 
-          const TRAVEL_MS = 1620; // Delta-time bazlı 1500ms gülle uçuşuna göre tam senkronize süre
+          const isPvpMode = !!(npc && npc.isPvP);
+          const TRAVEL_MS = isPvpMode ? 700 : 1620; // PvP'de 650ms seri uçuşla tam senkronize, PvE'de 1500ms uçuşla senkronize
+          const COUNTER_DELAY_MS = isPvpMode ? 380 : 600;
 
           // t=0: Oyuncu ateşler (Sadece seçili gülle envanterde varsa atış yapılır!)
           const hasAmmo = data.consumed && data.consumed.ammo > 0;
@@ -1592,7 +2022,7 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
           if (hasAmmo) {
             flash('player');
             const ammoCount = player.ammo === 1 ? 4 : player.ammo === 2 ? 5 : 3;
-            fireSalvo('player-node', 'npc-node', player.ammo, ammoCount, 80);
+            fireSalvo('player-node', 'npc-node', player.ammo, ammoCount, isPvpMode ? 55 : 80);
           }
 
           // Oyuncu güllesi NPC'ye çarptığı an (t = TRAVEL_MS) - Sadece atış yapıldıysa hasar efekti tetiklenir
@@ -1604,13 +2034,14 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
             if (isBarutUsed) pIcons += '<img src="assets/items/shop/barut-fight.png" style="width:24px;height:24px;object-fit:contain;">';
             if (isNpcZirhUsed) pIcons += '<img src="assets/items/shop/zirh-fghit.png" style="width:24px;height:24px;object-fit:contain;">';
             const pIcon = pIcons ? '<span style="display:inline-flex;align-items:center;gap:3px;">' + pIcons + '</span>' : null;
-            const oldNpcHp = npc.hp;
             setTimeout(() => {
               if (!active) return;
-              const dmg = data.playerDamage || Math.max(0, oldNpcHp - nextNpcHp);
+              const dmg = data.playerDamage;
               npc.hp = nextNpcHp; // Yeni canı darbe anında uygula!
-              spawnDmg('npc-node', dmg, '#ff4757', pIcon);
-              playHitAnim('npc-node');
+              if (dmg > 0) {
+                spawnDmg('npc-node', dmg, '#ff4757', pIcon);
+                playHitAnim('npc-node');
+              }
               refreshHP(); // HP barı düşer, sails (yelken) düşme kontrolü tam bu saniye gerçekleşir!
             }, TRAVEL_MS);
           } else {
@@ -1622,7 +2053,7 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
             }, TRAVEL_MS);
           }
 
-          // t=600ms: NPC karşı ateş açar
+          // t=COUNTER_DELAY_MS: NPC/Rakip karşı ateş açar
           const isAdmiral = npc.name && npc.name.toLowerCase().includes('admiral');
           const isDataTiamat = data.isTiamat || isTiamat;
           if (isDataTiamat) window.isTiamatFight = true;
@@ -1634,11 +2065,11 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
               if (!active) return;
               flash('npc');
               const npcAmmoType = isWeeklyBoss ? 4 : (data.opponentConsumed && data.opponentConsumed.ammoId ? data.opponentConsumed.ammoId : (isDataTiamat ? 5 : 1));
-              const npcShots = isWeeklyBoss ? 3 : (isDataTiamat ? 5 : (npc.isPvP ? (npcAmmoType === 1 ? 4 : npcAmmoType === 2 ? 5 : 3) : 1));
-              const npcShotDelay = isWeeklyBoss ? 180 : (isDataTiamat ? 55 : (npc.isPvP ? 80 : 0));
+              const npcShots = isWeeklyBoss ? 3 : (isDataTiamat ? 5 : (isPvpMode ? (npcAmmoType === 1 ? 4 : npcAmmoType === 2 ? 5 : 3) : 1));
+              const npcShotDelay = isWeeklyBoss ? 180 : (isDataTiamat ? 55 : (isPvpMode ? 55 : 0));
               fireSalvo('npc-node', 'player-node', npcAmmoType, npcShots, npcShotDelay);
 
-              // NPC güllesi oyuncuya çarptığı an (t = 600 + TRAVEL_MS)
+              // NPC güllesi oyuncuya çarptığı an (t = COUNTER_DELAY_MS + TRAVEL_MS)
               const isZirhUsed = data.consumed && data.consumed.zirh > 0;
               const isNpcBarutUsed = data.opponentConsumed && data.opponentConsumed.barut > 0;
               let nIcons = '';
@@ -1652,13 +2083,30 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
               setTimeout(() => {
                 if (!active) return;
                 player.hp = nextPlayerHp; // Yeni canı darbe anında uygula!
-                if (data.npcDamage) { spawnDmg('player-node', data.npcDamage, '#ff4757', nIcon); playHitAnim('player-node'); }
+                if (data.npcDamage) { spawnDmg('player-node', data.npcDamage, '#ff4757', nIcon, isNpcBarutUsed); playHitAnim('player-node'); }
                 refreshHP(); // HP barı darbe anında düşer!
               }, hitDelay);
-            }, 600);
+            }, COUNTER_DELAY_MS);
           } else {
-            // Sessizce canları senkronize et (PvP'de rakip hasar vermediyse, Amiral hedeflemediyse)
-            const silentDelay = isDataTiamat ? (600 + 1050) : (600 + TRAVEL_MS);
+            // Eğer boss bu turda rastgele hedef olarak başka bir oyuncuyu/botu seçtiyse, boss'un o gemiye saldırısını göster!
+            if (isGlobalBoss && data.targetHitId && data.targetHit !== player.name && data.bossDamageToTarget > 0) {
+              const otherTargetNodeId = `ally-node-${data.targetHitId}`;
+              setTimeout(() => {
+                if (!active || !document.getElementById(otherTargetNodeId)) return;
+                const bossAmmo = isDataTiamat ? 5 : 1;
+                const bossShots = isDataTiamat ? 5 : 1;
+                const bossDelay = isDataTiamat ? 55 : 0;
+                fireSalvo('npc-node', otherTargetNodeId, bossAmmo, bossShots, bossDelay);
+                const hitDelay = isDataTiamat ? 1050 : TRAVEL_MS;
+                setTimeout(() => {
+                  if (!active || !document.getElementById(otherTargetNodeId)) return;
+                  spawnDmg(otherTargetNodeId, data.bossDamageToTarget, '#ff4757', null);
+                  playHitAnim(otherTargetNodeId);
+                }, hitDelay);
+              }, COUNTER_DELAY_MS);
+            }
+            // Sessizce canları senkronize et
+            const silentDelay = isDataTiamat ? (COUNTER_DELAY_MS + 1050) : (COUNTER_DELAY_MS + TRAVEL_MS);
             setTimeout(() => {
               if (!active) return;
               player.hp = nextPlayerHp;
@@ -1666,8 +2114,10 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
             }, silentDelay);
           }
 
-          // Savaş bitti kontrollerini darbeden hemen sonraya ertele (Darbe hissi tam olsun)
-          const totalDelay = isDataTiamat ? (600 + 1050 + 200) : (600 + TRAVEL_MS + 200);
+          // Savaş bitti kontrollerini son darbeden hemen sonraya kilitle (0 HP ile boşta dolaşma olmaz)
+          const totalDelay = (data.state === 'won' && !shouldNpcAttackPlayer)
+            ? (TRAVEL_MS + 140)
+            : (isDataTiamat ? (COUNTER_DELAY_MS + 1050 + 200) : (COUNTER_DELAY_MS + TRAVEL_MS + 160));
           setTimeout(() => {
             if (data.state === 'won') { endFight(true, data.rewards, data.leveledUp, data.newLevel, data.playerHp, data.note); clearInterval(attackInterval); }
             else if (data.state === 'lost') { endFight(false, data.rewards, false, null, data.playerHp, data.note); clearInterval(attackInterval); }
@@ -1714,7 +2164,7 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
             if (retryCount >= maxRetries) {
               attackInterval = null;
               overlay.querySelector('button')?.removeAttribute('disabled');
-              document.getElementById('disconnect-sub').textContent = 'Bağlantı sağlanamadı. Geri dönmek için tıkla.';
+              document.getElementById('disconnect-sub').textContent = t('disconnect_failed');
               return;
             }
             retryCount++;
@@ -1742,7 +2192,7 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
               if (r.ok || r.status === 400) {
                 _429Count = 0; // başarılı yanıt, sayaç sıfırla
                 overlay.classList.remove('show');
-                document.getElementById('disconnect-sub').textContent = 'Yeniden bağlanılıyor...';
+                document.getElementById('disconnect-sub').textContent = t('disconnect_sub');
                 if (!attackInterval) {
                   attackInterval = setInterval(doAttack, player.cooldownMs || 4000);
                 }
@@ -1765,7 +2215,7 @@ try { slots = JSON.parse(localStorage.getItem('sp_slot_layout') || 'null'); } ca
             });
           };
           overlay.querySelector('button')?.setAttribute('disabled', 'disabled');
-          document.getElementById('disconnect-sub').textContent = 'Bağlantı gitti, yeniden deneniyor...';
+          document.getElementById('disconnect-sub').textContent = t('disconnect_retrying');
           setTimeout(retry, 3000);
         }
       } finally {

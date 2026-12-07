@@ -10,3 +10,7 @@ server/node
 server/firebase-key.json
 !frontend/android/app/google-services.json
 !frontend/android/app/keystore.jks
+
+# Load test ciktilari / token'lar (gizli, buyuk)
+server/scripts/loadtest_results.json
+server/scripts/loadtest_tokens.json

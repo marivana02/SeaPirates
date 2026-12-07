@@ -39,6 +39,12 @@ async function applyDamageModifiers(pool, playerId, {
     finalDamage = Math.floor(finalDamage * currentEvent.mult);
   }
 
+  // Doğal isabet sapması (±%7: %93 ile %107 arası değişken hasar, ortalama tam %100)
+  if (finalDamage > 0) {
+    const variance = 0.93 + (Math.random() * 0.14);
+    finalDamage = Math.round(finalDamage * variance);
+  }
+
   if (givesElp && actualCannonsFired > 0) {
     gainedElp = actualCannonsFired;
     if (currentEvent.type === 'elp_reward') gainedElp *= currentEvent.mult;

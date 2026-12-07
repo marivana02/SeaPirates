@@ -14,7 +14,7 @@
     };
     const tInit = TOWERS_LOAD[towerId] || TOWERS_LOAD[1];
 
-    npc.name = isWeeklyBoss ? t('weekly_boss') : (isTiamat ? 'Tiamat' : (isTowerMode ? tInit.name : (localStorage.getItem('sp_current_target_name') || t('pirate'))));
+    npc.name = isWeeklyBoss ? 'Leviathan' : (isTiamat ? 'Tiamat' : (isTowerMode ? tInit.name : (localStorage.getItem('sp_current_target_name') || t('pirate'))));
     npc.img = isWeeklyBoss ? 'assets/ui/weekly_boss.png' : (isTiamat ? 'assets/enemies/tiamat/sprite-256px-36_1.webp' : (isTowerMode ? tInit.img : (localStorage.getItem('sp_current_target_img') || 'assets/ships/npcc/map1/blackpearl.swf/images/7.png')));
     npc.hp = 0;
     npc.maxHp = 0;
@@ -112,7 +112,11 @@
 
         const res = await fetch(`${ATTACK_API_URL}/start`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          headers: { 
+            'Content-Type': 'application/json', 
+            'Authorization': `Bearer ${token}`,
+            'X-Requested-With': 'XMLHttpRequest'
+          },
           body: JSON.stringify(payload)
         });
         const data = await res.json();
@@ -141,6 +145,8 @@
           attackInterval = setInterval(doAttack, player.cooldownMs || 4000);
 
           if (data.isAdmiral || data.isTiamat) {
+            const bfEl = document.getElementById('battlefield');
+            if (bfEl) bfEl.classList.add('boss-battle');
             document.getElementById('admiral-leaderboard').style.display = 'block';
             startAdmiralStatusTracking();
           }
@@ -269,6 +275,17 @@
       titleEl.className = won ? 'outcome-title win' : 'outcome-title loss';
       subEl.textContent = subText;
 
+      // Doğal sabit su hattı batma animasyonu
+      if (won) {
+        if (!isWeeklyBoss) {
+          if (typeof triggerShipSink === 'function') triggerShipSink('npc-node');
+          else { const targetNode = document.getElementById('npc-node'); if (targetNode) targetNode.classList.add('sinking'); }
+        }
+      } else {
+        if (typeof triggerShipSink === 'function') triggerShipSink('player-node');
+        else { const playerNode = document.getElementById('player-node'); if (playerNode) playerNode.classList.add('sinking'); }
+      }
+
       if (!won) {
         rewardsEl.innerHTML = '';
       } else {
@@ -288,8 +305,155 @@
         if (leveledUp) html += `<div class="outcome-lvlup">${t('level_up')} → ${newLevel} LVL</div>`;
         rewardsEl.innerHTML = html;
       }
-      setTimeout(() => document.getElementById('outcome').classList.add('show'), 900);
+      setTimeout(() => document.getElementById('outcome').classList.add('show'), 1650);
+
+      // Oto Farm savaş sonu yönetimi
+      if (typeof handleAutoFarmFightEnd === 'function') {
+        const afAllowsAdm = (() => { try { return !!JSON.parse(localStorage.getItem('sp_autofarm_cfg') || '{}').prioritizeAdmiral; } catch (_) { return false; } })();
+        const isBlockedSpecial = isWeeklyBoss || isTiamat || isTower || (isAdmiral && !afAllowsAdm);
+        const isAdmiralAlreadyDefeated = isAdmiral && !won && (player.hp > 0);
+        handleAutoFarmFightEnd(won || isAdmiralAlreadyDefeated, isBlockedSpecial, won);
+      }
     }
+
+    /* ══════════════════════════════════════════════
+       OTO FARM — SAVAŞ EKRANI ENTEGRASYONU
+       - Yalnızca normal harita PvE savaşlarında çalışır.
+       - Her 10sn sunucuya heartbeat gönderir, kazanınca
+         batma animasyonu sonrası haritaya dönüp devam eder.
+    ══════════════════════════════════════════════ */
+    let _afFightTick = null;
+    let _afFightHb = null;
+    let _afFightReturnTimer = null;
+    let _afFightRem = parseInt(sessionStorage.getItem('sp_autofarm_rem') || '0', 10) || 0;
+    let _afFightAnchor = Date.now();
+
+    function _fmtAfSec(s) {
+      const n = Math.max(0, Math.floor(s || 0));
+      const h = Math.floor(n / 3600);
+      const m = Math.floor((n % 3600) / 60);
+      const r = n % 60;
+      if (h > 0) {
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+      }
+      return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+    }
+
+    function stopFightAutoFarm() {
+      sessionStorage.removeItem('sp_autofarm_active');
+      if (_afFightTick) { clearInterval(_afFightTick); _afFightTick = null; }
+      if (_afFightHb) { clearInterval(_afFightHb); _afFightHb = null; }
+      if (_afFightReturnTimer) { clearTimeout(_afFightReturnTimer); _afFightReturnTimer = null; }
+      const pill = document.getElementById('af-fight-pill');
+      if (pill) pill.style.display = 'none';
+    }
+
+    async function sendFightAutoFarmHeartbeat(elapsedSec) {
+      if (sessionStorage.getItem('sp_autofarm_active') !== '1') return null;
+      try {
+        const res = await fetch(`${ORIGIN}/api/player/autofarm/heartbeat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          body: JSON.stringify({ elapsedSec: Math.max(1, Math.min(30, Math.round(elapsedSec || 10))) })
+        });
+        if (!res.ok) return null;
+        const d = await res.json();
+        _afFightRem = d.remainingSec || 0;
+        sessionStorage.setItem('sp_autofarm_rem', String(_afFightRem));
+        const tEl = document.getElementById('af-fight-timer');
+        if (tEl) tEl.textContent = _fmtAfSec(_afFightRem);
+        if (d.exhausted) stopFightAutoFarm();
+        return d;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function initFightAutoFarm() {
+      const isAdmiralFight = !!(npc.name && npc.name.toLowerCase().includes('admiral'));
+      let afAllowsAdm = false;
+      try { afAllowsAdm = !!JSON.parse(localStorage.getItem('sp_autofarm_cfg') || '{}').prioritizeAdmiral; } catch (_) {}
+      const isSpecial = isWeeklyBoss || isTiamat || isTowerMode || (isAdmiralFight && !afAllowsAdm);
+      if (isSpecial) {
+        stopFightAutoFarm();
+        return;
+      }
+      if (sessionStorage.getItem('sp_autofarm_active') !== '1') return;
+
+      const pill = document.getElementById('af-fight-pill');
+      const tEl = document.getElementById('af-fight-timer');
+      const kEl = document.getElementById('af-fight-kills');
+      const stopBtn = document.getElementById('af-fight-stop');
+      const kills = parseInt(sessionStorage.getItem('sp_autofarm_kills') || '0', 10) || 0;
+
+      if (pill) pill.style.display = 'flex';
+      if (tEl) tEl.textContent = _fmtAfSec(_afFightRem);
+      if (kEl) kEl.textContent = `☠️ ${kills}`;
+      if (stopBtn) stopBtn.onclick = () => stopFightAutoFarm();
+
+      _afFightAnchor = Date.now();
+      _afFightTick = setInterval(() => {
+        if (sessionStorage.getItem('sp_autofarm_active') !== '1') { stopFightAutoFarm(); return; }
+        if (document.visibilityState === 'hidden') return;
+        if (_afFightRem > 0) _afFightRem--;
+        sessionStorage.setItem('sp_autofarm_rem', String(_afFightRem));
+        if (tEl) tEl.textContent = _fmtAfSec(_afFightRem);
+        if (_afFightRem <= 0) stopFightAutoFarm();
+      }, 1000);
+
+      _afFightHb = setInterval(() => {
+        if (sessionStorage.getItem('sp_autofarm_active') !== '1' || document.visibilityState === 'hidden') return;
+        const now = Date.now();
+        const elapsed = Math.max(1, Math.round((now - _afFightAnchor) / 1000));
+        _afFightAnchor = now;
+        sendFightAutoFarmHeartbeat(elapsed);
+      }, 10000);
+    }
+
+    async function handleAutoFarmFightEnd(shouldContinue, isSpecial, countKill) {
+      if (_afFightTick) { clearInterval(_afFightTick); _afFightTick = null; }
+      if (_afFightHb) { clearInterval(_afFightHb); _afFightHb = null; }
+      if (sessionStorage.getItem('sp_autofarm_active') !== '1') return;
+
+      if (isSpecial || !shouldContinue) {
+        stopFightAutoFarm();
+        return;
+      }
+
+      // Seçili gülle bittiyse oto farmı güvenle durdur
+      if (player && player.ammoQtys && (player.ammoQtys[player.ammo] || 0) <= 0) {
+        stopFightAutoFarm();
+        return;
+      }
+
+      const spent = Math.max(1, Math.round((Date.now() - _afFightAnchor) / 1000));
+      if (spent >= 1) {
+        _afFightAnchor = Date.now();
+        const hb = await sendFightAutoFarmHeartbeat(spent);
+        if (hb && hb.exhausted) return;
+      }
+      if (sessionStorage.getItem('sp_autofarm_active') !== '1' || _afFightRem <= 0) return;
+
+      if (countKill !== false) {
+        const kills = (parseInt(sessionStorage.getItem('sp_autofarm_kills') || '0', 10) || 0) + 1;
+        sessionStorage.setItem('sp_autofarm_kills', String(kills));
+        const kEl = document.getElementById('af-fight-kills');
+        if (kEl) kEl.textContent = `☠️ ${kills}`;
+      }
+
+      // Batma animasyonu (1.65s) + kısa sonuç görünümü (1.1s) ardından otomatik haritaya dön
+      _afFightReturnTimer = setTimeout(() => {
+        if (sessionStorage.getItem('sp_autofarm_active') === '1' && typeof handleReturn === 'function') {
+          handleReturn();
+        }
+      }, 2750);
+    }
+
+    initFightAutoFarm();
 
     async function showPage() {
       if (window._playerDataPromise) {

@@ -137,14 +137,17 @@ async function grantRewards(pool, { fight, playerId, playerDamage, npcObj, isBos
     const rewAdmXp = Math.floor(totalXp * pct);
     const rewAdmElite = Math.floor(rewAdmXp * 0.5);
 
-    const { rewardsGiven, skipReason } = await distributeAdmiralRewards(fight.mapLevel, db);
+    const { rewardsGiven, skipReason, rewardsByPlayer } = await distributeAdmiralRewards(fight.mapLevel, db);
+    const myAdmReward = rewardsByPlayer && rewardsByPlayer[parseInt(playerId)];
 
     await db.query('DELETE FROM active_fights WHERE player_id = $1', [playerId]);
 
     const { leveledUp: admiralLeveledUp, newLevel: admiralNewLevel } = await checkLevelUp(pool, playerId, db);
     return {
       state: 'won', npcHp: 0, npcMaxHp: fight.npcMaxHp, playerHp: fight.playerHp, playerDamage: 0, npcDamage: 0,
-      rewards: rewardsGiven ? { gold: 0, pearl: rewAdmPearl, xp: rewAdmXp } : { gold: 0, pearl: 0, xp: 0 },
+      rewards: rewardsGiven
+        ? { gold: 0, pearl: myAdmReward ? myAdmReward.pearl : rewAdmPearl, xp: myAdmReward ? myAdmReward.xp : rewAdmXp }
+        : { gold: 0, pearl: 0, xp: 0 },
       consumed: { ammo: actualCannonsFired, barut: (useBarut && actualCannonsFired > 0) ? 1 : 0, zirh: useZirh ? 1 : 0 },
       leveledUp: admiralLeveledUp,
       newLevel: admiralNewLevel,
@@ -199,26 +202,35 @@ async function grantRewards(pool, { fight, playerId, playerDamage, npcObj, isBos
     if (!npcObj.isTower && !npcObj.isWeeklyBoss) {
       try {
         const fightMapLvl = fight.mapLevel || 1;
-        const spawnClient = await pool.connect();
-        try {
-          await spawnClient.query('BEGIN');
-          await spawnClient.query(
-            `INSERT INTO npc3_kill_counter (map_level, kill_count)
-             VALUES ($1, 1)
-             ON CONFLICT (map_level)
-             DO UPDATE SET kill_count = npc3_kill_counter.kill_count + 1`,
-            [fightMapLvl]
-          );
+        // GDD 5.2 & 6.1: Amiral spawn sayacını sadece haritanın Tier-3 (en güçlü) NPC'si tetikler
+        const tierCheckRes = await db.query(
+          'SELECT npc_tier FROM npcs WHERE map_level = $1 AND name = $2 LIMIT 1',
+          [fightMapLvl, npcObj.name]
+        );
+        const killedTier = tierCheckRes.rows.length > 0 ? parseInt(tierCheckRes.rows[0].npc_tier) : 0;
+
+        if (killedTier === 3) {
+          const spawnClient = await pool.connect();
+          try {
+            await spawnClient.query('BEGIN');
+            await spawnClient.query(
+              `INSERT INTO npc3_kill_counter (map_level, kill_count)
+               VALUES ($1, 1)
+               ON CONFLICT (map_level)
+               DO UPDATE SET kill_count = npc3_kill_counter.kill_count + 1`,
+              [fightMapLvl]
+            );
 
           const bcRes = await spawnClient.query(
             'SELECT kill_count, is_spawned FROM npc3_kill_counter WHERE map_level = $1 FOR UPDATE',
             [fightMapLvl]
           );
           const bossRes = await spawnClient.query(
-            'SELECT required_kills, name FROM bosses WHERE map_level = $1',
+            'SELECT required_kills, name, hp FROM bosses WHERE map_level = $1',
             [fightMapLvl]
           );
 
+          let spawnedAdmiralPush = null;
           if (bcRes.rows.length > 0 && bossRes.rows.length > 0) {
             const bc = bcRes.rows[0];
             const bossInfo = bossRes.rows[0];
@@ -226,26 +238,36 @@ async function grantRewards(pool, { fight, playerId, playerDamage, npcObj, isBos
             if (!bc.is_spawned && bc.kill_count >= bossInfo.required_kills) {
               const maxSubs = fightMapLvl <= 4 ? 2 : 1;
               const randomSubMap = Math.floor(Math.random() * maxSubs) + 1;
+              const bossHpVal = parseInt(bossInfo.hp) || 250000;
 
               await spawnClient.query('DELETE FROM admiral_damage WHERE map_level = $1', [fightMapLvl]);
-              await spawnClient.query(
+              const updRes = await spawnClient.query(
                 `UPDATE npc3_kill_counter 
                  SET is_spawned = TRUE, 
                      spawned_sub_map = $1, 
-                     kill_count = 0 
-                 WHERE map_level = $2`,
-                [randomSubMap, fightMapLvl]
+                     boss_current_hp = $2,
+                     boss_max_hp = $2,
+                     kill_count = 0,
+                     last_reset = NOW()
+                 WHERE map_level = $3 AND is_spawned = FALSE`,
+                [randomSubMap, bossHpVal, fightMapLvl]
               );
-              console.log(`[BOSS SPAWN] ${bossInfo.name} spawned in Map ${fightMapLvl}-${randomSubMap}!`);
-              sendPushToAll('admiral_spawn', { map: fightMapLvl, sub: randomSubMap, name: bossInfo.name }, fightMapLvl, randomSubMap);
+              if (updRes.rowCount > 0) {
+                console.log(`[BOSS SPAWN] ${bossInfo.name} spawned in Map ${fightMapLvl}-${randomSubMap} (HP: ${bossHpVal})!`);
+                spawnedAdmiralPush = { map: fightMapLvl, sub: randomSubMap, name: bossInfo.name };
+              }
             }
           }
           await spawnClient.query('COMMIT');
-        } catch (txErr) {
-          await spawnClient.query('ROLLBACK');
-          throw txErr;
-        } finally {
-          spawnClient.release();
+          if (typeof spawnedAdmiralPush === 'object' && spawnedAdmiralPush) {
+            sendPushToAll('admiral_spawn', spawnedAdmiralPush, spawnedAdmiralPush.map, spawnedAdmiralPush.sub);
+          }
+          } catch (txErr) {
+            await spawnClient.query('ROLLBACK');
+            throw txErr;
+          } finally {
+            spawnClient.release();
+          }
         }
       } catch (counterErr) {
         console.error('NPC3 kill counter increment error:', counterErr);

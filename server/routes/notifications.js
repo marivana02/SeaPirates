@@ -10,6 +10,11 @@ router.post('/register-token', authenticateToken, async (req, res) => {
     return res.status(400).json({ error: 'Missing token' });
   }
   try {
+    // Aynı cihaz token'ı daha önce başka bir oyuncu hesabıyla kaydedilmişse eski kaydı sil
+    await pool.query(
+      `DELETE FROM fcm_tokens WHERE token = $2 AND player_id != $1`,
+      [req.player.id, token]
+    );
     await pool.query(
       `INSERT INTO fcm_tokens (player_id, token)
        VALUES ($1, $2)

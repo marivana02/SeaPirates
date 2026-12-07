@@ -54,7 +54,8 @@ router.get('/', authenticateToken, async (req, res) => {
                 if (t.current_hp !== null && t.current_hp > 0) {
                     tiamatAvailable = true;
                 } else if (t.respawn_at === null || new Date(t.respawn_at) <= new Date()) {
-                    await pool.query('UPDATE tiamat SET current_hp = hp, respawn_at = NULL WHERE id = 1');
+                    await pool.query('UPDATE tiamat SET spawn_generation = COALESCE(spawn_generation, 0) + 1, current_hp = hp, respawn_at = NULL, manual_spawn = false WHERE id = 1');
+                    await pool.query('DELETE FROM tiamat_damage');
                     tiamatAvailable = true;
                 } else {
                     tiamatRespawnAt = t.respawn_at;

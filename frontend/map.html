@@ -264,30 +264,41 @@
       z-index: 5;
     }
 
-    /* STATIC NPC ARA BUTTON */
+    /* STATIC NPC ARA + OTO FARM BUTTON ROW */
     .btn-search-holder {
       position: relative;
       z-index: 5;
-      margin-top: 110px;
+      margin-top: 105px;
       display: flex;
       flex-direction: column;
       align-items: center;
       width: 100%;
+      padding: 0 12px;
+    }
+    .btn-search-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      max-width: 380px;
     }
     .btn-npc-ara {
+      flex: 1.25;
       background: linear-gradient(180deg, #d4a331 0%, #9e6f16 100%);
       border: 2px solid var(--gold-p);
       border-radius: 40px;
       color: #1c1005;
       font-family: 'Cinzel', serif;
       font-weight: 900;
-      font-size: 1.15rem;
-      padding: 12px 48px;
+      font-size: 0.98rem;
+      padding: 12px 18px;
       cursor: pointer;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.06em;
       box-shadow: 0 5px 15px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.4);
       text-shadow: 0 1px 0 rgba(255,255,255,0.3);
       outline: none;
+      white-space: nowrap;
       transition: transform 0.1s, filter 0.2s;
     }
     .btn-npc-ara:hover {
@@ -301,8 +312,394 @@
       cursor: not-allowed;
     }
     .btn-npc-ara.searching {
-      font-size: 0.85rem;
-      padding: 12px 36px;
+      font-size: 0.82rem;
+      padding: 12px 14px;
+    }
+    .btn-autofarm {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(180deg, #2d5a3b 0%, #163320 100%);
+      border: 2px solid #58d68d;
+      border-radius: 40px;
+      color: #eafff2;
+      font-family: 'Cinzel', serif;
+      font-weight: 900;
+      font-size: 0.86rem;
+      padding: 12px 14px;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.22);
+      outline: none;
+      white-space: nowrap;
+      transition: transform 0.1s, filter 0.2s, background 0.2s, border-color 0.2s;
+    }
+    .btn-autofarm:hover { filter: brightness(1.12); }
+    .btn-autofarm:active { transform: scale(0.96); }
+    .btn-autofarm.active {
+      background: linear-gradient(180deg, #b83227 0%, #731811 100%);
+      border-color: #ff8a80;
+      color: #fff;
+      box-shadow: 0 0 16px rgba(231, 76, 60, 0.55);
+    }
+    .autofarm-banner {
+      margin-top: 12px;
+      width: 100%;
+      max-width: 360px;
+      background: linear-gradient(180deg, rgba(22, 14, 7, 0.94), rgba(14, 9, 4, 0.96));
+      border: 1.5px solid rgba(88, 214, 141, 0.65);
+      border-radius: 12px;
+      padding: 9px 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .af-banner-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #f5e6c8;
+    }
+    .af-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2ecc71;
+      box-shadow: 0 0 8px #2ecc71;
+      flex-shrink: 0;
+      animation: afPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes afPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+    .af-status-txt {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .af-timer {
+      font-family: 'Cinzel', serif;
+      font-weight: 900;
+      font-size: 0.8rem;
+      color: #58d68d;
+      background: rgba(46, 204, 113, 0.14);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(88, 214, 141, 0.35);
+    }
+    .af-banner-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--txt-d);
+    }
+    .af-stop-btn {
+      background: linear-gradient(180deg, #c0392b, #871f16);
+      border: 1px solid #ff8a80;
+      border-radius: 8px;
+      color: #fff;
+      font-family: 'Cinzel', serif;
+      font-size: 0.68rem;
+      font-weight: 900;
+      padding: 4px 12px;
+      cursor: pointer;
+    }
+
+    /* AUTO FARM SETTINGS MODAL */
+    .af-modal-box {
+      max-width: 390px !important;
+      width: 94% !important;
+      max-height: 88dvh;
+      overflow-y: auto;
+      padding: 18px 16px !important;
+      text-align: left;
+    }
+    .af-quota-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(200, 150, 42, 0.35);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin: 8px 0 12px;
+      font-size: 0.76rem;
+      color: var(--txt);
+    }
+    .af-quota-val {
+      font-family: 'Cinzel', serif;
+      font-weight: 900;
+      color: #58d68d;
+      font-size: 0.84rem;
+    }
+    .af-section-lbl {
+      font-family: 'Cinzel', serif;
+      font-size: 0.74rem;
+      font-weight: 900;
+      color: var(--gold-b);
+      letter-spacing: 0.05em;
+      margin: 10px 0 6px;
+      text-transform: uppercase;
+    }
+    .af-npc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .af-npc-opt {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(15, 9, 4, 0.78);
+      border: 1.5px solid rgba(200, 150, 42, 0.25);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .af-npc-opt.selected {
+      border-color: #58d68d;
+      background: rgba(46, 204, 113, 0.14);
+      box-shadow: 0 0 10px rgba(46, 204, 113, 0.22);
+    }
+    .af-npc-opt img {
+      width: 36px;
+      height: 36px;
+      object-fit: contain;
+      flex-shrink: 0;
+    }
+    .af-npc-opt-all-ico {
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      flex-shrink: 0;
+    }
+    .af-npc-opt-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .af-npc-opt-name {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .af-npc-opt-sub {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 0.66rem;
+      color: var(--txt-d);
+      margin-top: 2px;
+    }
+    .af-stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .af-mini-ico {
+      width: 14px !important;
+      height: 14px !important;
+      object-fit: contain;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
+    .af-admiral-toggle {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: rgba(35, 14, 10, 0.78);
+      border: 1.5px solid rgba(231, 76, 60, 0.35);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .af-admiral-toggle.selected {
+      border-color: #f0c040;
+      background: linear-gradient(90deg, rgba(120, 28, 18, 0.55), rgba(70, 45, 10, 0.5));
+      box-shadow: 0 0 12px rgba(240, 192, 64, 0.22);
+    }
+    .af-admiral-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .af-admiral-title {
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: #fde68a;
+    }
+    .af-admiral-sub {
+      font-size: 0.64rem;
+      color: var(--txt-d);
+      margin-top: 1px;
+    }
+    .af-admiral-live {
+      color: #ff7675;
+      font-weight: 800;
+    }
+    .af-switch {
+      width: 38px;
+      height: 21px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.18s, border-color 0.18s;
+    }
+    .af-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #cbb394;
+      transition: transform 0.18s, background 0.18s;
+    }
+    .af-admiral-toggle.selected .af-switch {
+      background: rgba(46, 204, 113, 0.45);
+      border-color: #58d68d;
+    }
+    .af-admiral-toggle.selected .af-switch::after {
+      transform: translateX(17px);
+      background: #58d68d;
+    }
+    .af-ammo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .af-ammo-opt {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      background: rgba(15, 9, 4, 0.78);
+      border: 1.5px solid rgba(200, 150, 42, 0.25);
+      cursor: pointer;
+      text-align: center;
+    }
+    .af-ammo-opt.selected {
+      border-color: #f0c040;
+      background: rgba(240, 192, 64, 0.16);
+    }
+    .af-ammo-opt.empty {
+      opacity: 0.45;
+    }
+    .af-ammo-opt img {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+    .af-ammo-name {
+      font-size: 0.66rem;
+      font-weight: 800;
+      color: #f5e6c8;
+    }
+    .af-ammo-qty {
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: #58d68d;
+    }
+    .af-ammo-opt.empty .af-ammo-qty {
+      color: #ff6b6b;
+    }
+    .af-buff-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 7px;
+    }
+    .af-buff-chip {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 8px;
+      border-radius: 9px;
+      background: rgba(15, 9, 4, 0.78);
+      border: 1.5px solid rgba(200, 150, 42, 0.25);
+      color: var(--txt-d);
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .af-buff-chip img {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+    }
+    .af-buff-chip.selected {
+      border-color: #58d68d;
+      background: rgba(46, 204, 113, 0.15);
+      color: #fff;
+    }
+    .af-hp-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .af-hp-chip {
+      padding: 7px 4px;
+      border-radius: 8px;
+      background: rgba(15, 9, 4, 0.78);
+      border: 1.5px solid rgba(200, 150, 42, 0.25);
+      color: var(--txt-d);
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-align: center;
+      cursor: pointer;
+    }
+    .af-hp-chip.selected {
+      border-color: #58d68d;
+      background: rgba(46, 204, 113, 0.18);
+      color: #eafff2;
+    }
+    .af-note {
+      font-size: 0.66rem;
+      color: var(--txt-d);
+      text-align: center;
+      margin: 10px 0 12px;
+      line-height: 1.4;
+    }
+    .af-start-btn {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #2ecc71 0%, #1b7a43 100%);
+      border: 2px solid #a9f5c8;
+      color: #071f10;
+      font-family: 'Cinzel', serif;
+      font-size: 0.9rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 5px 16px rgba(0, 0, 0, 0.55);
+    }
+    .af-start-btn:disabled {
+      filter: grayscale(0.8) brightness(0.6);
+      cursor: not-allowed;
     }
 
     /* DIRECT IN-FLOW NPC INFO PANEL */
@@ -1094,9 +1491,27 @@
 
       <img id="island-bg" class="island-bg" src="" />
 
-      <!-- SEARCH BUTTON AND DIRECT PANEL HOLDER -->
+      <!-- SEARCH BUTTON + AUTO FARM BUTTON AND DIRECT PANEL HOLDER -->
       <div class="btn-search-holder">
-        <button class="btn-npc-ara" id="btn-search" data-i18n="btn_search">SEARCH NPC</button>
+        <div class="btn-search-row">
+          <button class="btn-npc-ara" id="btn-search" data-i18n="btn_search">SEARCH NPC</button>
+          <button class="btn-autofarm" id="btn-autofarm" type="button">
+            <span id="af-btn-ico">⚙️</span>
+            <span id="af-btn-lbl" data-i18n="autofarm_btn">AUTO FARM</span>
+          </button>
+        </div>
+
+        <div class="autofarm-banner" id="autofarm-banner" style="display:none;">
+          <div class="af-banner-top">
+            <span class="af-dot"></span>
+            <span class="af-status-txt" id="af-status-txt">...</span>
+            <span class="af-timer" id="af-timer">45:00</span>
+          </div>
+          <div class="af-banner-bottom">
+            <span id="af-meta">☠️ 0</span>
+            <button class="af-stop-btn" id="af-stop-btn" type="button" data-i18n="autofarm_stop">STOP</button>
+          </div>
+        </div>
 
         <!-- DIRECT IN-FLOW NPC INFO PANEL -->
         <div class="npc-info-panel" id="npc-info-panel">
@@ -1233,6 +1648,74 @@
     </div>
   </div>
 
+  <!-- AUTO FARM SETTINGS MODAL -->
+  <div class="boss-modal-overlay" id="autofarm-modal" style="display:none;">
+    <div class="boss-modal-content af-modal-box">
+      <button class="boss-modal-close" id="btn-close-autofarm-modal">✕</button>
+      <div class="boss-modal-title" style="font-size:1.05rem;">⚙️ <span data-i18n="autofarm_title">AUTO FARM</span></div>
+
+      <div class="af-quota-pill">
+        <span id="af-quota-label" data-i18n="autofarm_daily_left">Daily Time Left</span>
+        <span class="af-quota-val" id="af-quota-val">--:--</span>
+      </div>
+
+      <div class="af-section-lbl" data-i18n="autofarm_select_npc">Target NPC (Current Map)</div>
+      <div class="af-npc-list" id="af-npc-list"></div>
+
+      <div class="af-admiral-toggle" id="af-admiral-toggle" role="button" tabindex="0">
+        <div class="af-admiral-left">
+          <img id="af-admiral-ico" src="assets/ui/actionmenu/attack.png" style="width:28px;height:28px;object-fit:contain;flex-shrink:0;" alt="" />
+          <div>
+            <div class="af-admiral-title" data-i18n="autofarm_admiral_priority">Admiral Priority</div>
+            <div class="af-admiral-sub" id="af-admiral-sub" data-i18n="autofarm_admiral_desc">Attack Admiral first if spawned on this map</div>
+          </div>
+        </div>
+        <div class="af-switch"></div>
+      </div>
+
+      <div class="af-section-lbl" data-i18n="autofarm_select_ammo">Cannonball & Buffs</div>
+      <div class="af-ammo-grid" id="af-ammo-grid">
+        <div class="af-ammo-opt" data-ammo="1">
+          <img src="assets/items/shop/misketgulle.png" alt="" />
+          <span class="af-ammo-name" data-i18n="ammo_name_grapeshot">Grapeshot</span>
+          <span class="af-ammo-qty" id="af-ammo-qty-1">0</span>
+        </div>
+        <div class="af-ammo-opt" data-ammo="2">
+          <img src="assets/items/shop/oyukgulle.png" alt="" />
+          <span class="af-ammo-name" data-i18n="ammo_name_hollow">Hollow</span>
+          <span class="af-ammo-qty" id="af-ammo-qty-2">0</span>
+        </div>
+        <div class="af-ammo-opt" data-ammo="3">
+          <img src="assets/items/shop/elitgulle.png" alt="" />
+          <span class="af-ammo-name" data-i18n="ammo_name_explosive">Explosive</span>
+          <span class="af-ammo-qty" id="af-ammo-qty-3">0</span>
+        </div>
+      </div>
+      <div class="af-buff-row">
+        <button type="button" class="af-buff-chip" id="af-buff-barut">
+          <img src="assets/items/shop/barut-fight.png" alt="" />
+          <span id="af-barut-lbl">Gunpowder (0)</span>
+        </button>
+        <button type="button" class="af-buff-chip" id="af-buff-zirh">
+          <img src="assets/items/shop/zirh-fghit.png" alt="" />
+          <span id="af-zirh-lbl">Armor (0)</span>
+        </button>
+      </div>
+
+      <div class="af-section-lbl" data-i18n="autofarm_repair_hp">Auto Repair Below HP</div>
+      <div class="af-hp-row" id="af-hp-row">
+        <button type="button" class="af-hp-chip" data-hp="0" data-i18n="autofarm_repair_off">Off</button>
+        <button type="button" class="af-hp-chip" data-hp="30">%30</button>
+        <button type="button" class="af-hp-chip" data-hp="50">%50</button>
+        <button type="button" class="af-hp-chip" data-hp="70">%70</button>
+        <button type="button" class="af-hp-chip" data-hp="85">%85</button>
+      </div>
+
+      <div class="af-note" data-i18n="autofarm_note">Runs only while the game is open on normal map NPCs.</div>
+      <button type="button" class="af-start-btn" id="btn-autofarm-start" data-i18n="autofarm_start">▶ START AUTO FARM</button>
+    </div>
+  </div>
+
   <!-- NO-CANNON MODAL -->
   <div class="nocannon-overlay" id="nocannon-modal">
     <div class="nocannon-box">
@@ -1249,13 +1732,13 @@
     </div>
   </div>
 
-  <script src="js/lang.js?v=2"></script>
+  <script src="js/lang.js?v=6"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="js/map.js?v=1"></script>
+  <script src="js/map.js?v=7"></script>
   <script src="effects/clouds.js?v=1"></script>
   <script>document.addEventListener('DOMContentLoaded', startClouds);</script>
-  <script src="transition.js?v=12"></script>
+  <script src="transition.js?v=16"></script>
 </body>
 </html>

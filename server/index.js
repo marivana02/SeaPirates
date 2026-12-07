@@ -71,7 +71,8 @@ app.use(cors({
 
 // CSRF koruması: state değiştiren POST isteklerinde X-Requested-With zorunlu (400 = global 401/403 override'ı tetiklemez)
 app.use('/api', (req, res, next) => {
-  if (req.method === 'POST' && !req.path.startsWith('/api/auth/') && !req.path.startsWith('/client/')) {
+  const p = req.originalUrl || req.url || '';
+  if (req.method === 'POST' && !p.startsWith('/api/auth/') && !p.startsWith('/api/client/')) {
     if (req.headers['x-requested-with'] !== 'XMLHttpRequest') {
       return res.status(400).json({ error: 'CSRF protection: missing X-Requested-With header' });
     }
@@ -79,14 +80,30 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '1mb' }));
+
+// Güvenlik: frontend altındaki build/Android/gizli dosyaların statik sunulmasını engelle
+app.use((req, res, next) => {
+  const p = decodeURIComponent(req.path || '').toLowerCase();
+  if (
+    /^\/(android|native|node_modules|scripts|www)(\/|$)/.test(p) ||
+    /^\/(package(-lock)?\.json|capacitor\.config\.json|google-services\.json)$/.test(p) ||
+    /\/\.[^/]+/.test(p) ||
+    /\.(jks|keystore|gradle|env|pem|key|sql|bak|apk|aab|log)$/i.test(p)
+  ) {
+    return res.status(404).end();
+  }
+  next();
+});
+
 app.use(express.static(path.join(__dirname, '../frontend'), {
+  dotfiles: 'deny',
   maxAge: 0,
   etag: true,
   setHeaders: (res, path) => {
     if (/\.(png|jpg|jpeg|gif|svg|ico|webp|woff2?|ttf|eot)$/i.test(path)) {
       res.setHeader('Cache-Control', 'public, max-age=86400');
     } else if (/\.(js|css)$/i.test(path)) {
-      res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=86400');
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     } else {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     }
@@ -129,15 +146,65 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
   const certDir = path.join(__dirname, 'certs');
   if (!fs.existsSync(certDir)) fs.mkdirSync(certDir, { recursive: true });
 
-  // Startup migration (DDL bir kere çalışır)
+  // Startup migration (DDL ve NPC altın dengesi sunucu başlarken otomatik güncellenir)
   try {
     await pool.query('ALTER TABLE players ADD COLUMN IF NOT EXISTS last_inactive_reminder TIMESTAMP');
-    console.log('[MIGRATION] players.last_inactive_reminder OK');
+    await pool.query('ALTER TABLE players ADD COLUMN IF NOT EXISTS auto_farm_date DATE');
+    await pool.query('ALTER TABLE players ADD COLUMN IF NOT EXISTS auto_farm_used_sec INTEGER NOT NULL DEFAULT 0');
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_players_banned_devices ON players USING GIN (banned_devices)');
+    const npcGoldUpdates = [
+      [1, 1, 450], [1, 2, 950], [1, 3, 1900],
+      [2, 1, 950], [2, 2, 1900], [2, 3, 3800],
+      [3, 1, 1850], [3, 2, 3700], [3, 3, 7200],
+      [4, 1, 2900], [4, 2, 5800],
+      [5, 1, 4300], [5, 2, 8600],
+      [6, 1, 6400], [6, 2, 11800],
+      [7, 1, 8900], [7, 2, 17800],
+      [8, 1, 12500], [8, 2, 23000],
+      [9, 1, 16000], [9, 2, 30000],
+      [10, 1, 21500], [10, 2, 39000]
+    ];
+    for (const [mLvl, tier, gold] of npcGoldUpdates) {
+      await pool.query('UPDATE npcs SET gold = $1 WHERE map_level = $2 AND npc_tier = $3 AND gold != $1', [gold, mLvl, tier]);
+    }
+    console.log('[MIGRATION] Startup DB & NPC gold sync OK');
   } catch (e) {
     console.error('[MIGRATION] error:', e.message);
   }
 
   const servers = [];
+
+  // Arka plan işleri (botlar + cron) — hangi sunucu açık olursa olsun BİR KEZ başlar.
+  // (Eskiden sadece HTTP listen callback'indeydi; DISABLE_HTTP=true iken hiç çalışmıyordu.)
+  let backgroundStarted = false;
+  const startBackgroundJobs = () => {
+    if (backgroundStarted) return;
+    backgroundStarted = true;
+    startBotTicks();
+    startTiamatBotTicks();
+
+    // Her saat başı uzun süre girmeyen oyunculara bildirim (günde 1 kez)
+    setInterval(async () => {
+      try {
+        const { sendPush } = require('./helpers/fcm');
+        const res = await pool.query(
+          `SELECT DISTINCT p.id FROM players p
+           JOIN fcm_tokens ft ON ft.player_id = p.id
+           WHERE p.last_seen IS NOT NULL
+             AND p.last_seen < NOW() - INTERVAL '24 hours'
+             AND p.last_seen > NOW() - INTERVAL '72 hours'
+             AND (p.last_inactive_reminder IS NULL
+                  OR p.last_inactive_reminder < NOW() - INTERVAL '24 hours')`
+        );
+        for (const row of res.rows) {
+          sendPush(row.id, 'inactive_reminder', {});
+          await pool.query('UPDATE players SET last_inactive_reminder = NOW() WHERE id = $1', [row.id]);
+        }
+      } catch (e) {
+        console.error('[CRON] inactive reminder error:', e.message);
+      }
+    }, 60 * 60 * 1000);
+  };
 
   // HTTP sunucu (APK için) — development'ta her zaman, production'da disable
   const enableHttp = process.env.DISABLE_HTTP !== 'true';
@@ -146,30 +213,7 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
     initSocketIO(httpServer);
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`HTTP sunucu ${PORT} portunda çalışıyor`);
-      startBotTicks();
-      startTiamatBotTicks();
-
-      // Her saat başı uzun süre girmeyen oyunculara bildirim (günde 1 kez)
-      setInterval(async () => {
-        try {
-          const { sendPush } = require('./helpers/fcm');
-          const res = await pool.query(
-            `SELECT DISTINCT p.id FROM players p
-             JOIN fcm_tokens ft ON ft.player_id = p.id
-             WHERE p.last_seen IS NOT NULL
-               AND p.last_seen < NOW() - INTERVAL '24 hours'
-               AND p.last_seen > NOW() - INTERVAL '72 hours'
-               AND (p.last_inactive_reminder IS NULL
-                    OR p.last_inactive_reminder < NOW() - INTERVAL '24 hours')`
-          );
-          for (const row of res.rows) {
-            sendPush(row.id, 'inactive_reminder', {});
-            await pool.query('UPDATE players SET last_inactive_reminder = NOW() WHERE id = $1', [row.id]);
-          }
-        } catch (e) {
-          console.error('[CRON] inactive reminder error:', e.message);
-        }
-      }, 60 * 60 * 1000);
+      startBackgroundJobs();
     });
     servers.push(httpServer);
   } else {
@@ -186,8 +230,12 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
     initSocketIO(httpsServer);
     httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
       console.log(`HTTPS sunucu ${HTTPS_PORT} portunda çalışıyor`);
+      startBackgroundJobs();
     });
     servers.push(httpsServer);
+  }
+  if (servers.length === 0) {
+    console.error('UYARI: Ne HTTP ne HTTPS sunucusu başlatılabildi (DISABLE_HTTP=true ve sertifika yok).');
   }
   const shutdown = async (signal) => {
     console.log(`\n${signal} alındı, sunucu kapatılıyor...`);

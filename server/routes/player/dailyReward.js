@@ -5,24 +5,21 @@ const authMiddleware = require('../../middleware/auth');
 const { isPlayerVip } = require('../../helpers/rewards');
 const { upsertAmmo, upsertItem } = require('../../helpers/rewards');
 const { DAILY_REWARDS, VIP_DAILY_REWARDS } = require('../../config/rewardsData');
+const { getLocalDayOfMonth, getLocalMonthString, getDaysInLocalMonth } = require('../../helpers/date');
 
 // Helper: get current month string 'YYYY-MM'
 function getCurrentMonth() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
+  return getLocalMonthString();
 }
 
 // Helper: get today's day of month (1-31)
 function getTodayDay() {
-  return new Date().getDate();
+  return getLocalDayOfMonth();
 }
 
 // Helper: get number of days in current month
 function getDaysInMonth() {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return getDaysInLocalMonth();
 }
 
 // Reset arrays if month changed
@@ -63,6 +60,10 @@ router.get('/daily-reward/status', authMiddleware, async (req, res) => {
     const canClaimNormal = !claimedNormal.includes(today);
     const canClaimVip = isVip && !claimedVip.includes(today);
 
+    // Sıralı ödül günü (1..30): oyuncu ayın kaçında başlarsa başlasın 1. günden sırayla ilerler
+    const normalProgressDay = Math.min(claimedNormal.length + (canClaimNormal ? 1 : 0), 30);
+    const vipProgressDay = Math.min(claimedVip.length + (canClaimVip ? 1 : 0), 30);
+
     res.json({
       today,
       daysInMonth,
@@ -70,7 +71,9 @@ router.get('/daily-reward/status', authMiddleware, async (req, res) => {
       claimedVip,
       isVip,
       canClaimNormal,
-      canClaimVip
+      canClaimVip,
+      normalProgressDay,
+      vipProgressDay
     });
   } catch (err) {
     console.error("Daily Reward Status Error:", err);
@@ -97,8 +100,10 @@ router.post('/daily-reward/claim', authMiddleware, async (req, res) => {
     const claimedNormal = p.claimed_daily_days || [];
     const claimedVip = p.claimed_vip_days || [];
 
-    // Reward day is capped at 30 (day 31 gets day 30 reward)
-    const rewardDay = Math.min(today, 30);
+    // Sıralı ödül: oyuncunun bu ayki kaçıncı ödül alışına karşılık geliyorsa o günün (1..30) ödülünü ver
+    const rewardDay = type === 'vip'
+      ? Math.min(claimedVip.length + 1, 30)
+      : Math.min(claimedNormal.length + 1, 30);
 
     let goldReward = 0;
     let pearlReward = 0;

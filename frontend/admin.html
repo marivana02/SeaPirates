@@ -3,229 +3,1037 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
-  <title>Admin Panel</title>
-  
-  
+  <title>SeaPirates — Admin Yönetim Merkezi</title>
   <link rel="stylesheet" href="fonts.css?v=1">
-  <link rel="stylesheet" href="style.css">
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="js/lang.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="js/lang.js?v=4"></script>
+  <script src="transition.js?v=16"></script>
   <style>
     :root {
-      --bg: #0d0602;
-      --surface: #1a0e05;
-      --card: #241206;
-      --border: #4a2a12;
+      --bg: #0a0603;
+      --surface: #150c06;
+      --card: #1e1108;
+      --card-alt: #26160a;
+      --border: #4a2b13;
+      --border-light: #6b3f1d;
+      --gold: #d4a530;
+      --gold-p: #fde68a;
+      --txt: #f5e6c8;
+      --txt-m: #b8956a;
+      --txt-d: #846542;
       --danger: #e74c3c;
       --success: #2ecc71;
       --warn: #f39c12;
+      --info: #3498db;
+      --vip: #a855f7;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Inter', sans-serif;
-      background: var(--bg);
-      color: var(--txt);
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      width: 100%;
       min-height: 100dvh;
+      overflow-x: hidden;
+      overflow-y: auto !important;
+      background: radial-gradient(circle at top, #1d1006 0%, var(--bg) 75%);
+      color: var(--txt);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.45;
+      touch-action: pan-y;
     }
-    .page {
-      max-width: 860px; margin: 0 auto; padding: 10px;
-      padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    .app-shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 12px calc(82px + env(safe-area-inset-bottom, 0px)) 12px;
     }
-    .top-bar {
-      display: flex; align-items: center; gap: 10px;
-      padding: 10px 0; border-bottom: 1px solid var(--border);
-      margin-bottom: 12px; flex-wrap: wrap;
+
+    /* STICKY HEADER */
+    .top-header {
+      position: sticky;
+      top: 0;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: rgba(24, 13, 6, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.65);
     }
-    .top-bar h1 { font-family: 'Cinzel', serif; font-size: 1rem; color: var(--gold); flex: 1; }
+    .brand-title {
+      font-family: 'Cinzel', serif;
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--gold-p);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* DASHBOARD KPI GRID */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi-card {
+      background: linear-gradient(180deg, #251408 0%, #170c05 100%);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 11px;
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.15s;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 70px;
+    }
+    .kpi-card:hover, .kpi-card:active {
+      border-color: var(--gold);
+      transform: translateY(-1px);
+    }
+    .kpi-lbl {
+      font-size: 0.66rem;
+      color: var(--txt-m);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .kpi-val {
+      font-family: 'Cinzel', serif;
+      font-size: 1.18rem;
+      font-weight: 900;
+      color: var(--txt);
+      margin: 2px 0;
+    }
+    .kpi-sub {
+      font-size: 0.64rem;
+      color: var(--txt-d);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* DESKTOP TABS & MOBILE BOTTOM NAV */
+    .nav-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 12px;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .nav-btn {
+      flex: 1;
+      min-width: 115px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--txt-m);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: 0.15s;
+      white-space: nowrap;
+      font-family: 'Inter', sans-serif;
+    }
+    .nav-btn .nav-ico { font-size: 1rem; line-height: 1; }
+    .nav-btn:hover { color: var(--txt); background: rgba(255,255,255,0.03); }
+    .nav-btn.active {
+      background: linear-gradient(180deg, #3e220c, #241306);
+      color: var(--gold-p);
+      border-color: var(--gold);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.45);
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; animation: fadeIn 0.15s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* BUTTONS */
     .btn {
-      padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border);
-      background: linear-gradient(180deg, #3d2108, #1e0e03);
-      color: var(--txt); font-size: 0.75rem; cursor: pointer;
-      font-family: 'Inter', sans-serif; transition: 0.15s;
+      min-height: 36px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border-light);
+      background: linear-gradient(180deg, #361e0b, #1d0f05);
+      color: var(--txt);
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      transition: 0.14s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      text-decoration: none;
+      white-space: nowrap;
+      user-select: none;
     }
     .btn:hover { border-color: var(--gold); color: var(--gold-p); }
-    .btn-danger { border-color: var(--danger); color: var(--danger); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: linear-gradient(180deg, #d8a432, #966815);
+      border-color: var(--gold-p);
+      color: #1a0e04;
+      font-weight: 800;
+    }
+    .btn-primary:hover { color: #000; filter: brightness(1.06); }
+    .btn-success {
+      background: rgba(46,204,113,0.16);
+      border-color: rgba(46,204,113,0.55);
+      color: #6ee7b7;
+    }
+    .btn-success:hover { background: var(--success); color: #052010; }
+    .btn-danger {
+      background: rgba(231,76,60,0.16);
+      border-color: rgba(231,76,60,0.55);
+      color: #fca5a5;
+    }
     .btn-danger:hover { background: var(--danger); color: #fff; }
-    .btn-success { border-color: var(--success); color: var(--success); }
-    .btn-success:hover { background: var(--success); color: #fff; }
-    .btn-warn { border-color: var(--warn); color: var(--warn); }
-    .btn-warn:hover { background: var(--warn); color: #000; }
-    .btn-sm { padding: 3px 10px; font-size: 0.7rem; }
+    .btn-warn {
+      background: rgba(243,156,18,0.16);
+      border-color: rgba(243,156,18,0.55);
+      color: #fcd34d;
+    }
+    .btn-warn:hover { background: var(--warn); color: #1c1005; }
+    .btn-sm { min-height: 31px; padding: 5px 10px; font-size: 0.71rem; border-radius: 7px; }
+    .btn-xs { min-height: 27px; padding: 3px 8px; font-size: 0.66rem; border-radius: 6px; }
+
+    /* INPUTS */
     input, select, textarea {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 6px; padding: 7px 10px; color: var(--txt);
-      font-size: 0.8rem; font-family: 'Inter', sans-serif;
-      outline: none; width: 100%;
+      width: 100%;
+      min-height: 38px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      color: var(--txt);
+      font-size: 0.82rem;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      transition: border-color 0.15s;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--gold); }
-    textarea { resize: vertical; min-height: 50px; }
-    .search-wrap { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
-    .search-wrap input { flex: 1; min-width: 150px; }
-    .tab-bar { display: flex; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; }
-    .tab {
-      padding: 6px 16px; border-radius: 6px 6px 0 0; cursor: pointer;
-      background: var(--surface); border: 1px solid var(--border);
-      border-bottom: none; font-size: 0.75rem; color: var(--txt-m);
-      font-family: 'Inter', sans-serif; transition: 0.15s;
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(212,165,48,0.18);
     }
-    .tab:hover { color: var(--txt); }
-    .tab.active { background: var(--card); color: var(--gold); border-color: var(--gold); }
-    .panel { display: none; }
-    .panel.active { display: block; }
+    textarea { min-height: 74px; resize: vertical; }
+
+    /* CARDS */
     .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 8px; padding: 12px; margin-bottom: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: 0 5px 16px rgba(0,0,0,0.45);
     }
-    .card h3 { font-family: 'Cinzel', serif; font-size: 0.85rem; color: var(--gold); margin-bottom: 8px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.75rem; }
-    th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
-    th { color: var(--txt-d); font-weight: 600; font-size: 0.7rem; text-transform: uppercase; }
-    tr:hover td { background: rgba(212, 165, 48, 0.05); }
-    .badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 0.65rem; font-weight: 600; }
-    .badge-admin { background: var(--gold); color: #000; }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .card-title {
+      font-family: 'Cinzel', serif;
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--gold-p);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .card-desc {
+      font-size: 0.73rem;
+      color: var(--txt-m);
+      margin-top: 2px;
+    }
+
+    /* FILTER CHIPS */
+    .chip-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .chip-row::-webkit-scrollbar { display: none; }
+    .chip {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--txt-m);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.14s;
+      user-select: none;
+    }
+    .chip.active {
+      background: rgba(212, 165, 48, 0.22);
+      border-color: var(--gold);
+      color: var(--gold-p);
+    }
+
+    /* BADGES */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.64rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .badge-admin { background: var(--gold); color: #1a0d00; }
     .badge-banned { background: var(--danger); color: #fff; }
-    .badge-vip { background: #9b59b6; color: #fff; }
-    .badge-ok { background: rgba(46,204,113,0.2); color: var(--success); }
-    .badge-expired { background: rgba(231,76,60,0.2); color: var(--danger); }
-    .badge-info { background: rgba(93,173,226,0.2); color: #5dade2; }
-    .badge-warn { background: rgba(243,156,18,0.2); color: var(--warn); }
-    .badge-danger { background: rgba(231,76,60,0.2); color: var(--danger); }
-    tr.clickable { cursor: pointer; }
-    .pagination { display: flex; gap: 5px; align-items: center; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
-    .pagination span { font-size: 0.7rem; color: var(--txt-m); }
-    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 0.75rem; }
-    .detail-grid .label { color: var(--txt-d); }
-    .detail-grid .value { color: var(--txt); }
-    .status-bar { padding: 6px 10px; border-radius: 6px; font-size: 0.75rem; margin-bottom: 8px; display: none; }
-    .status-bar.info { display: block; background: rgba(52,152,219,0.15); border: 1px solid rgba(52,152,219,0.3); color: #5dade2; }
-    .status-bar.error { display: block; background: rgba(231,76,60,0.15); border: 1px solid rgba(231,76,60,0.3); color: var(--danger); }
-    .status-bar.success { display: block; background: rgba(46,204,113,0.15); border: 1px solid rgba(46,204,113,0.3); color: var(--success); }
+    .badge-vip { background: rgba(168,85,247,0.25); border: 1px solid #a855f7; color: #e9d5ff; }
+    .badge-bot { background: rgba(148,163,184,0.18); border: 1px solid rgba(148,163,184,0.35); color: #cbd5e1; }
+    .badge-ok { background: rgba(46,204,113,0.16); border: 1px solid rgba(46,204,113,0.4); color: #6ee7b7; }
+    .badge-info { background: rgba(52,152,219,0.2); border: 1px solid rgba(52,152,219,0.45); color: #93c5fd; }
+    .badge-warn { background: rgba(243,156,18,0.2); border: 1px solid rgba(243,156,18,0.45); color: #fcd34d; }
+    .badge-danger { background: rgba(231,76,60,0.2); border: 1px solid rgba(231,76,60,0.45); color: #fca5a5; }
+
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 4px;
+      flex-shrink: 0;
+    }
+    .dot.on { background: #2ecc71; box-shadow: 0 0 6px #2ecc71; }
+    .dot.off { background: #5c4632; }
+
+    /* PROGRESS BAR */
+    .prog-bg {
+      width: 100%;
+      height: 8px;
+      background: rgba(0,0,0,0.7);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #1a7a2e, #2ecc71);
+      transition: width 0.3s ease;
+    }
+
+    /* RESPONSIVE TABLES & MOBILE CARDS */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+    th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid rgba(77,44,20,0.55); }
+    th {
+      color: var(--txt-m);
+      font-weight: 800;
+      font-size: 0.67rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: rgba(0,0,0,0.25);
+    }
+    tr.clickable { cursor: pointer; transition: background 0.12s; }
+    tr.clickable:hover td { background: rgba(212, 165, 48, 0.08); }
+
+    /* MOBILE LIST CARDS (Shown on mobile instead of wide tables) */
+    .m-card-list { display: none; flex-direction: column; gap: 8px; }
+    .m-item-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      cursor: pointer;
+    }
+    .m-item-card:active { border-color: var(--gold); background: var(--card-alt); }
+    .m-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .m-item-meta {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      font-size: 0.72rem;
+      color: var(--txt-m);
+      background: rgba(0,0,0,0.25);
+      padding: 7px 9px;
+      border-radius: 7px;
+    }
+
+    /* TOGGLE SWITCHES & SMART BOT CONTROLS */
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .switch-info { flex: 1; }
+    .switch-title { font-size: 0.82rem; font-weight: 800; color: var(--txt); }
+    .switch-sub { font-size: 0.7rem; color: var(--txt-m); margin-top: 2px; }
+    .toggle {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #3a2312;
+      border: 1px solid var(--border-light);
+      transition: .2s;
+      border-radius: 26px;
+    }
+    .toggle-slider:before {
+      position: absolute;
+      content: "";
+      height: 18px;
+      width: 18px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #b8956a;
+      transition: .2s;
+      border-radius: 50%;
+    }
+    .toggle input:checked + .toggle-slider {
+      background-color: rgba(46, 204, 113, 0.28);
+      border-color: #2ecc71;
+    }
+    .toggle input:checked + .toggle-slider:before {
+      transform: translateX(22px);
+      background-color: #2ecc71;
+      box-shadow: 0 0 8px #2ecc71;
+    }
+
+    .map-pill-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 7px;
+    }
+    .map-pill {
+      padding: 9px 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--txt-m);
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      transition: 0.14s;
+    }
+    .map-pill.active {
+      background: rgba(46, 204, 113, 0.18);
+      border-color: #2ecc71;
+      color: #6ee7b7;
+    }
+    .map-pill span {
+      display: block;
+      font-size: 0.62rem;
+      font-weight: 600;
+      color: var(--txt-d);
+      margin-top: 2px;
+    }
+    .map-pill.active span { color: #a7f3d0; }
+
+    /* FORM GRIDS */
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .field-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+    }
+    .field-box label {
+      display: block;
+      font-size: 0.67rem;
+      color: var(--txt-m);
+      font-weight: 800;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    .field-hint {
+      font-size: 0.64rem;
+      color: var(--txt-d);
+      margin-top: 4px;
+    }
+    .quick-deltas {
+      display: flex;
+      gap: 4px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    /* MODAL */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.86);
+      backdrop-filter: blur(4px);
+      z-index: 1100;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .modal-box {
+      max-width: 860px;
+      margin: 10px auto 30px auto;
+      background: var(--card);
+      border: 1.5px solid var(--gold);
+      border-radius: 14px;
+      padding: 15px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.92);
+    }
+    .modal-head {
+      position: sticky;
+      top: -12px;
+      z-index: 10;
+      background: var(--card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 0 12px 0;
+      margin-bottom: 12px;
+    }
+
+    /* TOAST */
+    .status-bar {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 2200;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      display: none;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.88);
+      max-width: calc(100vw - 28px);
+    }
+    .status-bar.info { display: block; background: #132a3e; border: 1.5px solid #3498db; color: #93c5fd; }
+    .status-bar.error { display: block; background: #3b1212; border: 1.5px solid var(--danger); color: #fca5a5; }
+    .status-bar.success { display: block; background: #10331f; border: 1.5px solid var(--success); color: #6ee7b7; }
+
     .flex { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .mt-8 { margin-top: 8px; }
     .mb-8 { margin-bottom: 8px; }
-    .w-auto { width: auto; }
-    .truncate { max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .copy-btn { cursor: pointer; color: var(--txt-m); font-size: 0.65rem; }
-    .copy-btn:hover { color: var(--gold); }
-    .logs-table { font-size: 0.7rem; }
-    .logs-table td { max-width: 250px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    @media (max-width: 600px) {
-      .detail-grid { grid-template-columns: 1fr; }
-      .page { padding: 6px; max-width: 100%; }
-      table { font-size: 0.65rem; }
-      th, td { padding: 4px 4px; }
-      .table-wrap { overflow-x: auto; }
-      .search-wrap input { min-width: 100px; }
-      .truncate { max-width: 60px; }
-      .logs-table td { max-width: 120px; }
+    .mb-12 { margin-bottom: 12px; }
+    .pagination { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+
+    /* MOBILE BREAKPOINTS */
+    @media (max-width: 860px) {
+      .kpi-grid { grid-template-columns: repeat(3, 1fr); }
+      .grid-3 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .app-shell {
+        padding: 8px 8px calc(78px + env(safe-area-inset-bottom, 0px)) 8px;
+      }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+      .kpi-card { padding: 8px 10px; min-height: 62px; }
+      .kpi-val { font-size: 1.05rem; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; gap: 8px; }
+      .map-pill-grid { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+
+      /* Fixed bottom navigation bar on mobile */
+      .nav-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1000;
+        margin-bottom: 0;
+        border-radius: 14px 14px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        border-top: 1.5px solid var(--gold);
+        background: rgba(18, 10, 5, 0.97);
+        backdrop-filter: blur(10px);
+        padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)) 6px;
+        justify-content: space-around;
+        box-shadow: 0 -6px 24px rgba(0,0,0,0.85);
+      }
+      .nav-btn {
+        min-width: 0;
+        flex: 1;
+        flex-direction: column;
+        gap: 3px;
+        padding: 6px 4px;
+        font-size: 0.63rem;
+        border-radius: 8px;
+      }
+      .nav-btn .nav-ico { font-size: 1.08rem; }
+
+      /* Switch tables to mobile cards */
+      .desktop-table { display: none; }
+      .m-card-list { display: flex; }
+
+      .modal-backdrop { padding: 0; }
+      .modal-box {
+        margin: 0;
+        min-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        padding: 12px 10px 30px 10px;
+      }
+      .modal-head { top: 0; padding-top: 8px; }
     }
   </style>
 </head>
 <body>
-<div class="page">
-  <div class="top-bar">
-    <a href="menu.html" class="btn">&larr; <span data-i18n="btn_back">Geri</span></a>
-    <h1>&#9879; Admin Panel</h1>
-  </div>
+<div class="app-shell">
+  <!-- STICKY HEADER -->
+  <header class="top-header">
+    <a href="menu.html" class="btn btn-sm">&larr; Oyuna Dön</a>
+    <div class="brand-title">&#9875; SeaPirates Admin</div>
+    <div class="header-actions">
+      <button class="btn btn-sm" onclick="refreshAll()" title="Verileri Yenile">&#x21bb; Yenile</button>
+    </div>
+  </header>
 
-  <div class="tab-bar">
-    <div class="tab active" data-tab="players" onclick="switchTab('players')"><span data-i18n="admin_tab_players">Oyuncular</span></div>
-    <div class="tab" data-tab="push" onclick="switchTab('push')">📨 Push</div>
-    <div class="tab" data-tab="logs" onclick="switchTab('logs')"><span data-i18n="admin_tab_logs">İşlem Geçmişi</span></div>
-  </div>
+  <!-- KPI DASHBOARD -->
+  <section class="kpi-grid">
+    <div class="kpi-card" onclick="quickFilter('real')">
+      <div class="kpi-lbl"><span>👥 Oyuncular</span></div>
+      <div class="kpi-val" id="st-real">—</div>
+      <div class="kpi-sub" id="st-bots">+0 Bot Hesap</div>
+    </div>
+    <div class="kpi-card" onclick="quickFilter('online')">
+      <div class="kpi-lbl"><span>🟢 Online</span></div>
+      <div class="kpi-val" style="color:#2ecc71;" id="st-online">—</div>
+      <div class="kpi-sub">Son 5 dk aktif</div>
+    </div>
+    <div class="kpi-card" onclick="switchTab('bots')">
+      <div class="kpi-lbl"><span>🤖 Bot Sistemi</span></div>
+      <div class="kpi-val" style="color:#60a5fa;" id="st-bot-state">—</div>
+      <div class="kpi-sub" id="st-bot-sub">Akıllı Botlar</div>
+    </div>
+    <div class="kpi-card" onclick="switchTab('bosses')">
+      <div class="kpi-lbl"><span>🐉 Aktif Boss</span></div>
+      <div class="kpi-val" style="color:var(--gold-p);" id="st-bosses">—</div>
+      <div class="kpi-sub" id="st-tiamat-sub">Tiamat & Amiral</div>
+    </div>
+    <div class="kpi-card" onclick="quickFilter('vip')">
+      <div class="kpi-lbl"><span>👑 Aktif VIP</span></div>
+      <div class="kpi-val" style="color:#c084fc;" id="st-vip">—</div>
+      <div class="kpi-sub">VIP Üyeler</div>
+    </div>
+    <div class="kpi-card" onclick="quickFilter('banned')">
+      <div class="kpi-lbl"><span>🚫 Banlı</span></div>
+      <div class="kpi-val" style="color:#e74c3c;" id="st-banned">—</div>
+      <div class="kpi-sub" id="st-fights">0 Aktif Savaş</div>
+    </div>
+  </section>
+
+  <!-- NAVIGATION (Top on Desktop, Fixed Bottom on Mobile) -->
+  <nav class="nav-bar">
+    <button class="nav-btn active" data-tab="players" onclick="switchTab('players')">
+      <span class="nav-ico">👥</span><span>Oyuncular</span>
+    </button>
+    <button class="nav-btn" data-tab="bots" onclick="switchTab('bots')">
+      <span class="nav-ico">🤖</span><span>Akıllı Botlar</span>
+    </button>
+    <button class="nav-btn" data-tab="bosses" onclick="switchTab('bosses')">
+      <span class="nav-ico">🐉</span><span>Boss & Harita</span>
+    </button>
+    <button class="nav-btn" data-tab="events" onclick="switchTab('events')">
+      <span class="nav-ico">🎉</span><span>Etkinlik & Push</span>
+    </button>
+    <button class="nav-btn" data-tab="logs" onclick="switchTab('logs')">
+      <span class="nav-ico">📋</span><span>Loglar</span>
+    </button>
+  </nav>
 
   <div id="statusBar" class="status-bar"></div>
 
-  <!-- PLAYERS TAB -->
-  <div id="panel-players" class="panel active">
-    <div class="search-wrap">
-      <input type="text" id="playerSearch" data-i18n-placeholder="admin_search_placeholder" placeholder="ID / username / email..." onkeydown="if(event.key==='Enter') searchPlayers()">
-      <button class="btn" onclick="searchPlayers()">&#128269; <span data-i18n="admin_search">Ara</span></button>
-    </div>
-
-    <div id="playerList"></div>
-  </div>
-
-  <!-- PUSH TAB -->
-  <div id="panel-push" class="panel">
+  <!-- ==========================================
+       1. OYUNCULAR PANELİ
+  =========================================== -->
+  <section id="panel-players" class="panel active">
     <div class="card">
-      <h3>⚓ Admiral Spawn Tetikle</h3>
       <div class="flex mb-8">
-        <select id="admiralMap" class="w-auto" style="width:auto;min-width:80px;">
-          <option value="1">Map 1</option>
-          <option value="2">Map 2</option>
-          <option value="3">Map 3</option>
-          <option value="4">Map 4</option>
-          <option value="5">Map 5</option>
-          <option value="6">Map 6</option>
-          <option value="7">Map 7</option>
-          <option value="8">Map 8</option>
-          <option value="9">Map 9</option>
-          <option value="10">Map 10</option>
+        <input type="text" id="playerSearch" placeholder="ID, kullanıcı adı, görünen ad veya e-posta ara..." style="flex:2;min-width:170px;" onkeydown="if(event.key==='Enter') searchPlayers(1)">
+        <select id="playerSort" style="flex:1;min-width:155px;" onchange="searchPlayers(1)">
+          <option value="id_desc">Sırala: En Yeni Kayıt</option>
+          <option value="last_seen">Sırala: Son Görülme</option>
+          <option value="pearl_desc">Sırala: En Çok İnci</option>
+          <option value="gold_desc">Sırala: En Çok Altın</option>
+          <option value="level_desc">Sırala: En Yüksek Level</option>
+          <option value="ship_desc">Sırala: En Yüksek Gemi</option>
         </select>
-        <button class="btn btn-danger" onclick="spawnAdmiral()">⚓ ADMİRAL SPAWNLA + PUSH</button>
-        <span id="admiralResult" style="font-size:0.75rem;color:var(--txt-m);"></span>
+        <button class="btn btn-primary" onclick="searchPlayers(1)">&#128269; Ara</button>
       </div>
-      <h3 style="margin-top:12px;">🐉 Tiamat Spawn Tetikle</h3>
-      <div class="flex mb-8">
-        <button class="btn btn-danger" onclick="spawnTiamat()">🐉 TIAMAT SPAWNLA</button>
-        <span id="tiamatResult" style="font-size:0.75rem;color:var(--txt-m);"></span>
+      <div class="chip-row" id="playerFilterChips">
+        <span class="chip active" data-filter="real" onclick="setPlayerFilter('real')">👤 Gerçek Oyuncular</span>
+        <span class="chip" data-filter="online" onclick="setPlayerFilter('online')">🟢 Online</span>
+        <span class="chip" data-filter="vip" onclick="setPlayerFilter('vip')">👑 VIP</span>
+        <span class="chip" data-filter="banned" onclick="setPlayerFilter('banned')">🚫 Banlı</span>
+        <span class="chip" data-filter="admin" onclick="setPlayerFilter('admin')">⭐ Admin</span>
+        <span class="chip" data-filter="bots" onclick="setPlayerFilter('bots')">🤖 Botlar</span>
+        <span class="chip" data-filter="all" onclick="setPlayerFilter('all')">🌐 Tümü</span>
+      </div>
+      <div id="playerList"></div>
+    </div>
+  </section>
+
+  <!-- ==========================================
+       2. AKILLI BOT YÖNETİM PANELİ
+  =========================================== -->
+  <section id="panel-bots" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">🤖 Akıllı Bot Sistemi & Davranış Kontrolü</div>
+          <div class="card-desc">Botları tek tuşla açıp kapatabilir, boss savaşlarına kaç botun hangi aralıklarla katılacağını ve battıktan sonra tamir davranışını canlı yönetebilirsiniz.</div>
+        </div>
+        <div class="flex">
+          <button class="btn btn-sm btn-warn" onclick="resetActiveBots()">🔄 Sahadaki Botları Yeniden Dağıt</button>
+          <button class="btn btn-sm btn-primary" onclick="saveBotConfig()">💾 BOT AYARLARINI KAYDET</button>
+        </div>
+      </div>
+
+      <!-- ANA ŞALTERLER -->
+      <div class="grid-3 mb-12">
+        <div class="switch-row">
+          <div class="switch-info">
+            <div class="switch-title">🌐 Genel Bot Sistemi</div>
+            <div class="switch-sub">Tüm bot hareketlerini, müzayede ve savaşları açar/kapatır</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="bot-enabled" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-info">
+            <div class="switch-title">⚓ Amiral Savaşı Botları</div>
+            <div class="switch-sub">Harita 1–10 Amiral bosslarına botların saldırması</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="bot-admiral-enabled" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-info">
+            <div class="switch-title">🐉 Tiamat Savaşı Botları</div>
+            <div class="switch-sub">Harita 10 Tiamat dünya bossuna botların saldırması</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="bot-tiamat-enabled" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- SAYI SINIRLARI VE DAVRANIŞ PARAMETRELERİ -->
+      <div class="grid-3 mb-12">
+        <div class="field-box">
+          <label>⚓ Amiral Başına Min / Max Bot Sayısı</label>
+          <div class="flex">
+            <input type="number" id="bot-min-admiral" min="1" max="20" value="3" style="flex:1;" title="Minimum Bot">
+            <span style="color:var(--txt-m);font-weight:800;">—</span>
+            <input type="number" id="bot-max-admiral" min="1" max="25" value="8" style="flex:1;" title="Maksimum Bot">
+          </div>
+          <div class="field-hint">Her Amiral çıktığında bu aralıkta rastgele sayıda bot savaşa girer.</div>
+        </div>
+
+        <div class="field-box">
+          <label>🐉 Tiamat Savaşı Min / Max Bot Sayısı</label>
+          <div class="flex">
+            <input type="number" id="bot-min-tiamat" min="1" max="25" value="5" style="flex:1;">
+            <span style="color:var(--txt-m);font-weight:800;">—</span>
+            <input type="number" id="bot-max-tiamat" min="1" max="30" value="12" style="flex:1;">
+          </div>
+          <div class="field-hint">Tiamat savaşında sahada aynı anda bulunacak bot sayısı sınırı.</div>
+        </div>
+
+        <div class="field-box">
+          <label>⏱️ Kademeli Katılım Aralığı (Saniye)</label>
+          <div class="flex">
+            <input type="number" id="bot-stagger-min" min="0" max="120" value="4" style="flex:1;">
+            <span style="color:var(--txt-m);font-weight:800;">—</span>
+            <input type="number" id="bot-stagger-max" min="2" max="300" value="35" style="flex:1;">
+          </div>
+          <div class="field-hint">Hepsi birden saldırmaz; bu saniyeler arasında teker teker savaşa katılırlar.</div>
+        </div>
+
+        <div class="field-box">
+          <label>💀 Battıktan Sonra Bekleme Süresi (Sn)</label>
+          <div class="flex">
+            <input type="number" id="bot-cd-min" min="5" max="300" value="20" style="flex:1;">
+            <span style="color:var(--txt-m);font-weight:800;">—</span>
+            <input type="number" id="bot-cd-max" min="5" max="600" value="45" style="flex:1;">
+          </div>
+          <div class="field-hint">Batan bot hemen tamire başlamaz; önce bu süre kadar bekler.</div>
+        </div>
+
+        <div class="field-box">
+          <label>🔧 Tamir Hızı & Savaşa Dönüş Can Şartı (%)</label>
+          <div class="flex">
+            <input type="number" id="bot-repair-rate" min="1" max="50" value="4" style="flex:1;" title="Saniyede % Tamir">
+            <span style="color:var(--txt-m);font-size:0.7rem;">%/sn</span>
+            <input type="number" id="bot-rejoin-hp" min="50" max="100" value="100" style="flex:1;" title="Giriş Min HP %">
+            <span style="color:var(--txt-m);font-size:0.7rem;">% HP</span>
+          </div>
+          <div class="field-hint">Örn: 4%/sn hızla tamir olur ve canı %100 olmadan savaşa geri dönmez.</div>
+        </div>
+
+        <div class="field-box">
+          <label>🛡️ Taktiksel Geri Çekilme Can Eşği (%)</label>
+          <input type="number" id="bot-retreat-hp" min="0" max="40" value="0">
+          <div class="field-hint">0 = Batana kadar savaşır. Örn: 15 yaparsanız canı %15'e düşen bot kaçıp tamir olur.</div>
+        </div>
+      </div>
+
+      <!-- HARİTA BAZLI AKTİFLİK SEÇİMİ -->
+      <div class="field-box mb-12">
+        <div class="flex" style="justify-content:space-between;margin-bottom:8px;">
+          <label style="margin:0;">🗺️ Botların Aktif Olacağı Haritalar (Dokunarak Aç / Kapat)</label>
+          <div class="flex" style="gap:5px;">
+            <button class="btn btn-xs" onclick="selectAllBotMaps(true)">Tümünü Aç</button>
+            <button class="btn btn-xs" onclick="selectAllBotMaps(false)">Tümünü Kapat</button>
+          </div>
+        </div>
+        <div class="map-pill-grid" id="botMapsGrid"></div>
+      </div>
+
+      <div class="flex" style="justify-content:space-between;">
+        <div id="botLiveSummary" style="font-size:0.75rem;color:var(--txt-m);">Canlı bot durumu yükleniyor...</div>
+        <button class="btn btn-primary" onclick="saveBotConfig()">💾 BOT AYARLARINI KAYDET VE UYGULA</button>
       </div>
     </div>
+  </section>
+
+  <!-- ==========================================
+       3. BOSS & HARİTALAR PANELİ
+  =========================================== -->
+  <section id="panel-bosses" class="panel">
+    <!-- TIAMAT -->
     <div class="card">
-      <h3>📨 Tüm Cihazlara Push Gönder</h3>
+      <div class="card-head">
+        <div>
+          <div class="card-title">🐉 Tiamat (Dünya Boss'u — Harita 10)</div>
+          <div class="card-desc">Spawnladığınızda önceki Tiamat DMG listesi sıfırlanır ve tüm oyunculara bildirim gider.</div>
+        </div>
+        <div class="flex">
+          <button class="btn btn-sm btn-primary" onclick="spawnTiamat()">🐉 TIAMAT SPAWNLA + PUSH</button>
+          <button class="btn btn-sm btn-danger" onclick="killTiamat()">💀 Kaldır & Sıfırla</button>
+        </div>
+      </div>
+      <div id="tiamatStatusBox" style="font-size:0.8rem;color:var(--txt-m);">Yükleniyor...</div>
+    </div>
+
+    <!-- ADMIRALS -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-title">⚓ Harita 1–10 Amiral Boss Durumları</div>
+          <div class="card-desc">Her haritanın Amiral durumunu, canını, kaç geminin saldırdığını görün ve tek tuşla spawnlayın.</div>
+        </div>
+        <button class="btn btn-sm" onclick="loadOverview()">&#x21bb; Durumu Güncelle</button>
+      </div>
+      <!-- Desktop Table -->
+      <div class="table-wrap desktop-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Harita</th>
+              <th>Amiral Adı</th>
+              <th>Durum</th>
+              <th>Can / NPC3 Sayacı</th>
+              <th>Saldıran</th>
+              <th>İşlem</th>
+            </tr>
+          </thead>
+          <tbody id="admiralsTableBody"></tbody>
+        </table>
+      </div>
+      <!-- Mobile Cards -->
+      <div class="m-card-list" id="admiralsMobileList"></div>
+    </div>
+  </section>
+
+  <!-- ==========================================
+       4. ETKİNLİK & PUSH PANELİ
+  =========================================== -->
+  <section id="panel-events" class="panel">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">🎉 Özel Etkinlik (Event) Yönetimi</div>
+        <button class="btn btn-sm btn-danger" onclick="stopActiveEvent()">⏹ Aktif Etkinliği Bitir</button>
+      </div>
+      <div id="activeEventBox" class="mb-12" style="padding:11px;border-radius:9px;background:var(--surface);border:1px solid var(--border);font-size:0.8rem;">
+        Etkinlik bilgisi yükleniyor...
+      </div>
+      <div class="grid-3 mb-8">
+        <div class="field-box">
+          <label>Etkinlik Türü</label>
+          <select id="evType" onchange="onEventTypeChange()">
+            <option value="npc_reward">💰 2x NPC Ödül (Altın, İnci, XP)</option>
+            <option value="elp_reward">⭐ 2x Elit Puan (ELP) Ödülü</option>
+            <option value="damage">⚔️ 2x Patlayan Gülle Hasarı</option>
+          </select>
+        </div>
+        <div class="field-box">
+          <label>Çarpan (Multiplier)</label>
+          <select id="evMult" onchange="onEventTypeChange()">
+            <option value="2">2x (İki Katı)</option>
+            <option value="3">3x (Üç Katı)</option>
+          </select>
+        </div>
+        <div class="field-box">
+          <label>Süre (Saat)</label>
+          <select id="evHours">
+            <option value="1">1 Saat</option>
+            <option value="3">3 Saat</option>
+            <option value="6">6 Saat</option>
+            <option value="12">12 Saat</option>
+            <option value="24" selected>24 Saat (1 Gün)</option>
+            <option value="48">48 Saat (2 Gün)</option>
+            <option value="72">72 Saat (3 Gün)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-2 mb-8">
+        <div class="field-box">
+          <label>Etkinlik Başlığı</label>
+          <input type="text" id="evName" value="2x NPC Ödül">
+        </div>
+        <div class="field-box">
+          <label>Etkinlik Açıklaması</label>
+          <input type="text" id="evDesc" value="NPC savaşlarından kazanılan altın, inci ve XP 2 katına çıkar!">
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="startSpecialEvent()">🚀 ÖZEL ETKİNLİĞİ BAŞLAT</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title mb-8">📨 Tüm Cihazlara Anlık Bildirim (Push) Gönder</div>
+      <div class="chip-row mb-8">
+        <span class="chip" onclick="fillPushTemplate('tiamat')">🐉 Tiamat Çağrısı</span>
+        <span class="chip" onclick="fillPushTemplate('admiral')">⚓ Amiral Avı</span>
+        <span class="chip" onclick="fillPushTemplate('gold_event')">🪙 Altın & Ganimet Yağmuru</span>
+        <span class="chip" onclick="fillPushTemplate('pvp')">🏴‍☠️ Açık Deniz Savaşı</span>
+        <span class="chip" onclick="fillPushTemplate('maint')">🔧 Tersane Bakımı</span>
+      </div>
       <div class="mb-8">
-        <input type="text" id="pushTitle" placeholder="Başlık" style="margin-bottom:6px;">
-        <textarea id="pushBody" placeholder="Mesaj içeriği..." rows="3"></textarea>
+        <input type="text" id="pushTitle" placeholder="Bildirim Başlığı (ör: 🏴‍☠️ Sancaklar Çekildi: Büyük Deniz Savaşı!)" class="mb-8">
+        <textarea id="pushBody" placeholder="Bildirim mesaj içeriği..." rows="3"></textarea>
       </div>
       <div class="flex">
-        <button class="btn btn-warn" onclick="sendPushAll()">📨 TÜMÜNE GÖNDER</button>
+        <button class="btn btn-warn" onclick="sendPushAll()">📨 TÜM OYUNCULARA GÖNDER</button>
         <span id="pushResult" style="font-size:0.75rem;color:var(--txt-m);"></span>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- LOGS TAB -->
-  <div id="panel-logs" class="panel">
-    <div class="search-wrap">
-      <select id="logTypeFilter" class="w-auto" style="width:auto;min-width:120px;">
-        <option value="" data-i18n="admin_log_all">Tümü</option>
-        <option value="admin_ban">Ban</option>
-        <option value="admin_unban">Unban</option>
-        <option value="admin_vip">VIP</option>
-        <option value="register">Register</option>
-        <option value="login">Login</option>
-      </select>
-      <button class="btn" onclick="loadLogs()">&#128269; <span data-i18n="admin_filter">Filtrele</span></button>
+  <!-- ==========================================
+       5. İŞLEM GEÇMİŞİ (LOGLAR) PANELİ
+  =========================================== -->
+  <section id="panel-logs" class="panel">
+    <div class="card">
+      <div class="flex mb-8">
+        <input type="text" id="logSearch" placeholder="Kullanıcı adı, detay veya IP ara..." style="flex:2;min-width:160px;" onkeydown="if(event.key==='Enter') loadLogs(1)">
+        <select id="logTypeFilter" style="flex:1;min-width:150px;" onchange="loadLogs(1)">
+          <option value="">Tüm İşlemler</option>
+          <option value="admin_bot_config">Bot Ayar Değişikliği</option>
+          <option value="admin_edit">Kaynak Düzenleme</option>
+          <option value="admin_grant">Eşya Gönderimi</option>
+          <option value="admin_ban">Ban</option>
+          <option value="admin_unban">Unban</option>
+          <option value="admin_vip">VIP</option>
+          <option value="register">Kayıt (Register)</option>
+          <option value="login">Giriş (Login)</option>
+        </select>
+        <button class="btn btn-primary" onclick="loadLogs(1)">&#128269; Filtrele</button>
+      </div>
+      <div id="logsList"></div>
     </div>
-    <div id="logsList"></div>
-  </div>
+  </section>
 </div>
 
-<!-- PLAYER DETAIL MODAL -->
-<div id="playerModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:1000;overflow-y:auto;padding:20px;">
-  <div style="max-width:700px;margin:20px auto;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;">
-    <div class="flex" style="justify-content:space-between;margin-bottom:10px;">
-      <h3 id="modalTitle" style="font-family:'Cinzel',serif;color:var(--gold);font-size:0.9rem;"></h3>
-      <button class="btn btn-sm" onclick="closeModal()">&times;</button>
+<!-- OYUNCU DETAY & DÜZENLEME MODALI -->
+<div id="playerModal" class="modal-backdrop">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modalTitle" style="font-family:'Cinzel',serif;color:var(--gold-p);font-size:0.96rem;display:flex;align-items:center;gap:6px;flex-wrap:wrap;"></h3>
+      <button class="btn btn-sm" onclick="closeModal()">&#10005; Kapat</button>
     </div>
     <div id="modalContent"></div>
   </div>
 </div>
 
 <script>
-const API_BASE = (window.__API_URL__ || window.location.origin) + '/api/admin';
+const ORIGIN = window.__API_URL__ || window.location.origin;
+const API_BASE = ORIGIN + '/api/admin';
 const token = localStorage.getItem('sp_token');
-
-      if (!token) { sessionStorage.setItem('sp_navigating','1'); window.location.href = 'index.html'; }
+if (!token) { sessionStorage.setItem('sp_navigating','1'); window.location.href = 'index.html'; }
 
 function getToken() { return localStorage.getItem('sp_token'); }
 
 function api(path, opts = {}) {
-  const headers = { 'Authorization': 'Bearer ' + getToken(), 'Content-Type': 'application/json' };
+  const headers = {
+    'Authorization': 'Bearer ' + getToken(),
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest'
+  };
   if (opts.body && typeof opts.body === 'object') opts.body = JSON.stringify(opts.body);
   return fetch(API_BASE + path, { ...opts, headers }).then(r => r.json());
 }
@@ -234,324 +1042,909 @@ function status(msg, cls = 'info') {
   const el = document.getElementById('statusBar');
   el.textContent = msg;
   el.className = 'status-bar ' + cls;
-  if (msg) setTimeout(() => { el.className = 'status-bar'; }, 5000);
+  clearTimeout(window._stTimer);
+  if (msg) window._stTimer = setTimeout(() => { el.className = 'status-bar'; }, 3800);
+}
+
+function esc(s) {
+  if (s === null || s === undefined) return '';
+  const d = document.createElement('div');
+  d.textContent = String(s);
+  return d.innerHTML;
+}
+
+function fmt(n) {
+  if (n === null || n === undefined || isNaN(n)) return '0';
+  return Number(n).toLocaleString('tr-TR');
+}
+
+function timeAgo(dateStr) {
+  if (!dateStr) return '-';
+  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (diff < 60) return 'Az önce';
+  if (diff < 3600) return Math.floor(diff / 60) + ' dk önce';
+  if (diff < 86400) return Math.floor(diff / 3600) + ' sa önce';
+  return Math.floor(diff / 86400) + ' gün önce';
 }
 
 function switchTab(name) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.nav-btn').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
-  if (name === 'logs') loadLogs();
   if (name === 'players') searchPlayers(currentPage);
+  if (name === 'bots') loadBotConfig();
+  if (name === 'bosses') loadOverview();
+  if (name === 'events') loadActiveEvent();
+  if (name === 'logs') loadLogs(1);
 }
 
-let currentPage = 1, currentSearch = '';
+function quickFilter(flt) {
+  switchTab('players');
+  setPlayerFilter(flt);
+}
+
+function refreshAll() {
+  loadOverview();
+  loadBotConfig();
+  searchPlayers(currentPage);
+  status('🔄 Tüm veriler güncellendi', 'info');
+}
+
+// ── 1. DASHBOARD & BOSSES ──
+function loadOverview() {
+  api('/overview').then(d => {
+    if (!d || d.error) return;
+    const st = d.stats || {};
+    document.getElementById('st-real').textContent = fmt(st.totalRealPlayers);
+    document.getElementById('st-bots').textContent = `+${fmt(st.totalBots)} Bot Hesap`;
+    document.getElementById('st-online').textContent = fmt(st.onlinePlayers);
+    document.getElementById('st-fights').textContent = `${fmt(st.activeFights)} Aktif Savaş`;
+    document.getElementById('st-vip').textContent = fmt(st.vipPlayers);
+    document.getElementById('st-banned').textContent = fmt(st.bannedPlayers);
+
+    const spawnedAdmirals = (d.admirals || []).filter(a => a.is_spawned && parseInt(a.boss_current_hp) > 0);
+    const tiamatAlive = d.tiamat && d.tiamat.current_hp !== null && parseInt(d.tiamat.current_hp) > 0;
+    const totalBosses = spawnedAdmirals.length + (tiamatAlive ? 1 : 0);
+    document.getElementById('st-bosses').textContent = totalBosses;
+    document.getElementById('st-tiamat-sub').textContent = `${tiamatAlive ? '🐉 Tiamat Canlı' : 'Tiamat Yok'} • ${spawnedAdmirals.length} Amiral`;
+
+    renderTiamatStatus(d.tiamat);
+    renderAdmirals(d.admirals || []);
+  }).catch(() => {});
+}
+
+function renderTiamatStatus(t) {
+  const box = document.getElementById('tiamatStatusBox');
+  if (!box) return;
+  if (!t) { box.textContent = 'Tiamat verisi bulunamadı.'; return; }
+  const curHp = parseInt(t.current_hp) || 0;
+  const maxHp = parseInt(t.hp) || 40000000;
+  const alive = curHp > 0;
+  const pct = alive ? Math.max(1, Math.round((curHp / maxHp) * 100)) : 0;
+
+  box.innerHTML = `
+    <div class="flex" style="justify-content:space-between;margin-bottom:7px;">
+      <div class="flex" style="gap:6px;">
+        ${alive ? '<span class="badge badge-ok">🟢 CANLI (HARİTA 10)</span>' : '<span class="badge badge-danger">⚫ ÖLÜ / BEKLEMEDE</span>'}
+        <span class="badge badge-bot">Nesil #${t.spawn_generation || 1}</span>
+        <span class="badge badge-info">⚔️ ${t.attackers || 0} Saldıran Gemi</span>
+      </div>
+      <div style="font-weight:800;color:var(--gold-p);">${fmt(curHp)} / ${fmt(maxHp)} HP (${pct}%)</div>
+    </div>
+    <div class="prog-bg"><div class="prog-fill" style="width:${pct}%;"></div></div>
+    ${!alive && t.respawn_at ? `<div style="margin-top:6px;font-size:0.72rem;color:var(--warn);">⏳ Otomatik Doğuş: ${new Date(t.respawn_at).toLocaleString()}</div>` : ''}
+  `;
+}
+
+function renderAdmirals(admirals) {
+  const tb = document.getElementById('admiralsTableBody');
+  const ml = document.getElementById('admiralsMobileList');
+  if (!tb || !ml) return;
+
+  let tableHtml = '';
+  let mobileHtml = '';
+
+  for (const a of admirals) {
+    const alive = a.is_spawned && parseInt(a.boss_current_hp) > 0;
+    const curHp = parseInt(a.boss_current_hp) || 0;
+    const maxHp = parseInt(a.max_hp) || 250000;
+    const hpPct = alive ? Math.max(1, Math.round((curHp / maxHp) * 100)) : 0;
+    const killPct = Math.min(100, Math.round(((a.kill_count || 0) / (a.required_kills || 40)) * 100));
+    const mapLabel = `Map ${a.map_level}${alive && a.spawned_sub_map ? '-' + a.spawned_sub_map : ''}`;
+
+    tableHtml += `<tr>
+      <td><b>${mapLabel}</b></td>
+      <td style="color:var(--gold-p);font-weight:700;">${esc(a.name)}</td>
+      <td>${alive ? '<span class="badge badge-ok">🟢 CANLI</span>' : '<span class="badge badge-bot">⏳ Sayımda</span>'}</td>
+      <td style="min-width:170px;">
+        ${alive
+          ? `<div style="font-size:0.7rem;font-weight:700;margin-bottom:3px;">${fmt(curHp)} / ${fmt(maxHp)} HP (${hpPct}%)</div>
+             <div class="prog-bg"><div class="prog-fill" style="width:${hpPct}%;"></div></div>`
+          : `<div style="font-size:0.7rem;color:var(--txt-m);margin-bottom:3px;">NPC3 Kesimi: <b>${a.kill_count} / ${a.required_kills}</b></div>
+             <div class="prog-bg"><div class="prog-fill" style="width:${killPct}%;background:#c8962a;"></div></div>`
+        }
+      </td>
+      <td><b>${a.attackers || 0}</b> gemi</td>
+      <td>
+        <div class="flex" style="gap:5px;">
+          <button class="btn btn-xs btn-primary" onclick="spawnAdmiral(${a.map_level})">⚓ Spawnla</button>
+          ${alive ? `<button class="btn btn-xs btn-danger" onclick="killAdmiral(${a.map_level})">✖ Kaldır</button>` : ''}
+        </div>
+      </td>
+    </tr>`;
+
+    mobileHtml += `<div class="m-item-card" style="cursor:default;">
+      <div class="m-item-top">
+        <div>
+          <span class="badge badge-info">${mapLabel}</span>
+          <b style="color:var(--gold-p);margin-left:5px;">${esc(a.name)}</b>
+        </div>
+        ${alive ? '<span class="badge badge-ok">🟢 CANLI</span>' : '<span class="badge badge-bot">⏳ Sayımda</span>'}
+      </div>
+      <div>
+        ${alive
+          ? `<div style="font-size:0.72rem;font-weight:700;margin-bottom:4px;">Can: ${fmt(curHp)} / ${fmt(maxHp)} HP (${hpPct}%) • ⚔️ ${a.attackers || 0} gemi</div>
+             <div class="prog-bg"><div class="prog-fill" style="width:${hpPct}%;"></div></div>`
+          : `<div style="font-size:0.72rem;color:var(--txt-m);margin-bottom:4px;">NPC3 Sayacı: <b>${a.kill_count} / ${a.required_kills}</b></div>
+             <div class="prog-bg"><div class="prog-fill" style="width:${killPct}%;background:#c8962a;"></div></div>`
+        }
+      </div>
+      <div class="flex" style="justify-content:flex-end;">
+        <button class="btn btn-xs btn-primary" onclick="spawnAdmiral(${a.map_level})">⚓ Spawnla</button>
+        ${alive ? `<button class="btn btn-xs btn-danger" onclick="killAdmiral(${a.map_level})">✖ Kaldır</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  tb.innerHTML = tableHtml;
+  ml.innerHTML = mobileHtml;
+}
+
+function spawnAdmiral(mapLevel) {
+  api('/admiral-spawn', { method: 'POST', body: { mapLevel } }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('⚓ ' + d.message, 'success');
+    loadOverview();
+  });
+}
+
+function killAdmiral(mapLevel) {
+  api('/admiral-kill', { method: 'POST', body: { mapLevel } }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('🗑️ ' + d.message, 'info');
+    loadOverview();
+  });
+}
+
+function spawnTiamat() {
+  api('/tiamat-spawn', { method: 'POST' }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('🐉 ' + d.message, 'success');
+    loadOverview();
+  });
+}
+
+function killTiamat() {
+  api('/tiamat-kill', { method: 'POST' }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('💀 ' + d.message, 'info');
+    loadOverview();
+  });
+}
+
+// ── 2. AKILLI BOT YÖNETİMİ ──
+let selectedBotMaps = new Set([1,2,3,4,5,6,7,8,9,10]);
+let lastBotStatusData = null;
+
+function loadBotConfig() {
+  api('/bots-config').then(d => {
+    if (!d || d.error) return;
+    const cfg = d.config || {};
+    lastBotStatusData = d.status || {};
+
+    document.getElementById('bot-enabled').checked = !!cfg.enabled;
+    document.getElementById('bot-admiral-enabled').checked = cfg.admiralBotsEnabled !== false;
+    document.getElementById('bot-tiamat-enabled').checked = cfg.tiamatBotsEnabled !== false;
+
+    document.getElementById('bot-min-admiral').value = cfg.minAdmiralBotsPerMap ?? 3;
+    document.getElementById('bot-max-admiral').value = cfg.maxAdmiralBotsPerMap ?? 8;
+    document.getElementById('bot-min-tiamat').value = cfg.minTiamatBots ?? 5;
+    document.getElementById('bot-max-tiamat').value = cfg.maxTiamatBots ?? 12;
+    document.getElementById('bot-stagger-min').value = cfg.staggerJoinMinSec ?? 4;
+    document.getElementById('bot-stagger-max').value = cfg.staggerJoinMaxSec ?? 35;
+    document.getElementById('bot-cd-min').value = cfg.respawnCooldownMinSec ?? 20;
+    document.getElementById('bot-cd-max').value = cfg.respawnCooldownMaxSec ?? 45;
+    document.getElementById('bot-repair-rate').value = cfg.repairRatePercentPerSec ?? 4;
+    document.getElementById('bot-rejoin-hp').value = cfg.rejoinMinHpPercent ?? 100;
+    document.getElementById('bot-retreat-hp').value = cfg.retreatHpPercent ?? 0;
+
+    if (!Array.isArray(cfg.activeMaps) || cfg.activeMaps.length === 0) {
+      selectedBotMaps = new Set([1,2,3,4,5,6,7,8,9,10]);
+    } else {
+      selectedBotMaps = new Set(cfg.activeMaps.map(Number));
+    }
+
+    renderBotMapsGrid();
+    updateBotDashboardKpi(cfg, d.status);
+  }).catch(() => {});
+}
+
+function updateBotDashboardKpi(cfg, st) {
+  const stateEl = document.getElementById('st-bot-state');
+  const subEl = document.getElementById('st-bot-sub');
+  const summaryEl = document.getElementById('botLiveSummary');
+
+  const isOn = !!cfg.enabled;
+  if (stateEl) {
+    stateEl.textContent = isOn ? 'AKTİF' : 'KAPALI';
+    stateEl.style.color = isOn ? '#2ecc71' : '#e74c3c';
+  }
+
+  let activeFightingBots = 0;
+  if (st && st.admirals && st.admirals.byMap) {
+    Object.values(st.admirals.byMap).forEach(m => { activeFightingBots += (m.activeCount || 0); });
+  }
+  if (st && st.tiamat) {
+    activeFightingBots += (st.tiamat.activeCount || 0);
+  }
+
+  if (subEl) {
+    subEl.textContent = isOn ? `Amiral: ${cfg.minAdmiralBotsPerMap}-${cfg.maxAdmiralBotsPerMap} • Tiamat: ${cfg.minTiamatBots}-${cfg.maxTiamatBots}` : 'Tüm botlar durduruldu';
+  }
+  if (summaryEl) {
+    const deadAdm = st?.admirals?.deadCount || 0;
+    const deadTia = st?.tiamat?.deadCount || 0;
+    summaryEl.innerHTML = `🟢 Şu an bosslarla savaşan aktif bot: <b style="color:var(--gold-p);">${activeFightingBots} gemi</b> • 🔧 Batan / Tamir bekleyen: <b>${deadAdm + deadTia} gemi</b>`;
+  }
+}
+
+function renderBotMapsGrid() {
+  const grid = document.getElementById('botMapsGrid');
+  if (!grid) return;
+  const byMap = lastBotStatusData?.admirals?.byMap || {};
+  const dbCounts = lastBotStatusData?.dbBotsByMap || {};
+
+  let html = '';
+  for (let m = 1; m <= 10; m++) {
+    const active = selectedBotMaps.has(m);
+    const fighting = byMap[m]?.activeCount || 0;
+    const totalDb = dbCounts[m] || 0;
+    html += `<div class="map-pill ${active ? 'active' : ''}" onclick="toggleBotMap(${m})">
+      Map ${m}
+      <span>${active ? (fighting > 0 ? `⚔️ ${fighting} savaşıyor` : `${totalDb} bot hazır`) : 'Kapalı'}</span>
+    </div>`;
+  }
+  grid.innerHTML = html;
+}
+
+function toggleBotMap(m) {
+  if (selectedBotMaps.has(m)) selectedBotMaps.delete(m);
+  else selectedBotMaps.add(m);
+  renderBotMapsGrid();
+}
+
+function selectAllBotMaps(enableAll) {
+  if (enableAll) selectedBotMaps = new Set([1,2,3,4,5,6,7,8,9,10]);
+  else selectedBotMaps.clear();
+  renderBotMapsGrid();
+}
+
+function saveBotConfig() {
+  const allSelected = selectedBotMaps.size === 10;
+  const activeMapsArr = allSelected ? [] : Array.from(selectedBotMaps).sort((a,b) => a - b);
+
+  // Eğer kullanıcı tüm haritaların seçimini kaldırdıysa admiralBotsEnabled = false yap
+  const admiralEnabledInput = document.getElementById('bot-admiral-enabled').checked && selectedBotMaps.size > 0;
+
+  const payload = {
+    enabled: document.getElementById('bot-enabled').checked,
+    admiralBotsEnabled: admiralEnabledInput,
+    tiamatBotsEnabled: document.getElementById('bot-tiamat-enabled').checked,
+    activeMaps: activeMapsArr,
+    minAdmiralBotsPerMap: parseInt(document.getElementById('bot-min-admiral').value) || 3,
+    maxAdmiralBotsPerMap: parseInt(document.getElementById('bot-max-admiral').value) || 8,
+    minTiamatBots: parseInt(document.getElementById('bot-min-tiamat').value) || 5,
+    maxTiamatBots: parseInt(document.getElementById('bot-max-tiamat').value) || 12,
+    staggerJoinMinSec: parseInt(document.getElementById('bot-stagger-min').value) || 4,
+    staggerJoinMaxSec: parseInt(document.getElementById('bot-stagger-max').value) || 35,
+    respawnCooldownMinSec: parseInt(document.getElementById('bot-cd-min').value) || 20,
+    respawnCooldownMaxSec: parseInt(document.getElementById('bot-cd-max').value) || 45,
+    repairRatePercentPerSec: parseInt(document.getElementById('bot-repair-rate').value) || 4,
+    rejoinMinHpPercent: parseInt(document.getElementById('bot-rejoin-hp').value) || 100,
+    retreatHpPercent: parseInt(document.getElementById('bot-retreat-hp').value) || 0
+  };
+
+  api('/bots-config', { method: 'POST', body: payload }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('🤖 ' + d.message, 'success');
+    loadBotConfig();
+    loadOverview();
+  });
+}
+
+function resetActiveBots() {
+  api('/bots-reset', { method: 'POST' }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('🔄 ' + d.message, 'info');
+    loadBotConfig();
+    loadOverview();
+  });
+}
+
+// ── 3. OYUNCU LİSTESİ (Masaüstü Tablo + Mobil Kart Görünümü) ──
+let currentPage = 1, currentFilter = 'real';
+
+function setPlayerFilter(flt) {
+  currentFilter = flt;
+  document.querySelectorAll('#playerFilterChips .chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.filter === flt);
+  });
+  searchPlayers(1);
+}
 
 function searchPlayers(page = 1) {
   currentPage = page;
-  currentSearch = document.getElementById('playerSearch').value.trim();
-  document.getElementById('playerList').innerHTML = '<div class="card" style="text-align:center;color:var(--txt-m);padding:20px;">⏳ Yükleniyor...</div>';
-  api('/players?search=' + encodeURIComponent(currentSearch) + '&page=' + page + '&limit=100').then(data => {
-    if (data.error) { status(data.error, 'error'); return; }
-    renderPlayerList(data);
-  }).catch(e => status(t('admin_connection_error'), 'error'));
+  const search = document.getElementById('playerSearch').value.trim();
+  const sort = document.getElementById('playerSort').value;
+  document.getElementById('playerList').innerHTML = '<div style="text-align:center;color:var(--txt-m);padding:22px;">⏳ Yükleniyor...</div>';
+  api(`/players?search=${encodeURIComponent(search)}&filter=${encodeURIComponent(currentFilter)}&sort=${encodeURIComponent(sort)}&page=${page}&limit=50`)
+    .then(data => {
+      if (data.error) { status(data.error, 'error'); return; }
+      renderPlayerList(data);
+    }).catch(() => status('Sunucu bağlantı hatası', 'error'));
 }
 
 function renderPlayerList(data) {
   const el = document.getElementById('playerList');
   if (!data.players || data.players.length === 0) {
-    el.innerHTML = '<div class="card" style="text-align:center;color:var(--txt-m);padding:30px;"><span data-i18n="admin_no_results">Sonuç bulunamadı</span></div>';
+    el.innerHTML = '<div style="text-align:center;color:var(--txt-m);padding:25px;">Arama kriterine uygun oyuncu bulunamadı.</div>';
     return;
   }
 
-  let html = `<div class="card"><div class="table-wrap"><table><thead><tr>
-    <th>ID</th><th data-i18n="admin_col_username">Kullanıcı</th><th data-i18n="admin_col_display">Display Name</th><th>Lv</th>
-    <th data-i18n="admin_col_status">Durum</th><th>Email</th><th data-i18n="admin_col_actions">Actions</th>
+  let tableHtml = `<div style="font-size:0.72rem;color:var(--txt-m);margin-bottom:8px;">Toplam <b>${fmt(data.total)}</b> kayıt bulundu</div>
+  <div class="table-wrap desktop-table"><table><thead><tr>
+    <th>ID</th>
+    <th>Oyuncu</th>
+    <th>Lv / Gemi</th>
+    <th>Harita</th>
+    <th>Altın</th>
+    <th>İnci</th>
+    <th>Son Görülme</th>
+    <th>Durum</th>
+    <th>İşlem</th>
   </tr></thead><tbody>`;
 
+  let mobileHtml = `<div class="m-card-list">`;
+
   for (const p of data.players) {
-    const isBanned = p.is_banned;
+    const isOnline = p.is_online || (p.last_seen && (Date.now() - new Date(p.last_seen).getTime() < 300000));
     const isVip = p.vip_until && new Date(p.vip_until) > new Date();
-    const statusBadges = [];
-    if (p.is_admin) statusBadges.push('<span class="badge badge-admin">' + t('admin_badge_admin') + '</span>');
-    if (isBanned) statusBadges.push('<span class="badge badge-banned">' + t('admin_badge_banned') + '</span>');
-    if (isVip) statusBadges.push('<span class="badge badge-vip">' + t('admin_badge_vip') + '</span>');
-    if (statusBadges.length === 0) statusBadges.push('<span class="badge badge-ok">' + t('admin_badge_ok') + '</span>');
-    html += `<tr class="clickable" onclick="viewPlayer(${p.id})">
-      <td>${p.id}</td>
-      <td>${esc(p.username)}</td>
-      <td>${esc(p.display_name || '-')}</td>
-      <td>${p.level}</td>
-      <td>${statusBadges.join(' ')}</td>
-      <td class="truncate" title="${esc(p.email)}">${esc(p.email)} <span class="copy-btn" onclick="copyText('${esc(p.email).replace(/'/g, "\\'")}')" title="Kopyala">&#128203;</span></td>
-      <td><button class="btn btn-sm" onclick="event.stopPropagation();viewPlayer(${p.id})">&#128065;</button></td>
+    const badges = [];
+    if (p.is_admin) badges.push('<span class="badge badge-admin">ADMIN</span>');
+    if (p.is_banned) badges.push('<span class="badge badge-banned">BANLI</span>');
+    if (isVip) badges.push('<span class="badge badge-vip">VIP</span>');
+    if (p.is_bot) badges.push('<span class="badge badge-bot">BOT</span>');
+    if (badges.length === 0) badges.push('<span class="badge badge-ok">Aktif</span>');
+
+    tableHtml += `<tr class="clickable" onclick="viewPlayer(${p.id})">
+      <td><b>#${p.id}</b></td>
+      <td>
+        <span class="dot ${isOnline ? 'on' : 'off'}"></span>
+        <b>${esc(p.display_name || p.username)}</b>
+        ${p.display_name && p.display_name !== p.username ? `<div style="font-size:0.63rem;color:var(--txt-d);">@${esc(p.username)}</div>` : ''}
+      </td>
+      <td>Lv.${p.level} <span style="color:var(--gold);">• Elit ${p.ship_level || 0}</span></td>
+      <td>Map ${p.current_map_level || 1}-${p.current_map_sub || 1}</td>
+      <td style="color:#f5c542;font-weight:700;">${fmt(p.gold)}</td>
+      <td style="color:#a8edea;font-weight:700;">${fmt(p.pearl)}</td>
+      <td style="font-size:0.68rem;color:var(--txt-m);">${p.is_bot ? 'Otomatik' : timeAgo(p.last_seen || p.created_at)}</td>
+      <td>${badges.join(' ')}</td>
+      <td><button class="btn btn-xs btn-primary" onclick="event.stopPropagation();viewPlayer(${p.id})">⚙️ Yönet</button></td>
     </tr>`;
+
+    mobileHtml += `<div class="m-item-card" onclick="viewPlayer(${p.id})">
+      <div class="m-item-top">
+        <div style="display:flex;align-items:center;gap:5px;min-width:0;">
+          <span class="dot ${isOnline ? 'on' : 'off'}"></span>
+          <b style="color:var(--gold-p);font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.display_name || p.username)}</b>
+          <span style="color:var(--txt-d);font-size:0.72rem;">#${p.id}</span>
+        </div>
+        <div class="flex" style="gap:4px;">${badges.join('')}</div>
+      </div>
+      <div class="m-item-meta">
+        <div>🚢 Lv.${p.level} • Elit ${p.ship_level || 0}</div>
+        <div>🗺️ Map ${p.current_map_level || 1}-${p.current_map_sub || 1}</div>
+        <div>🪙 <b style="color:#f5c542;">${fmt(p.gold)}</b></div>
+        <div>🔮 <b style="color:#a8edea;">${fmt(p.pearl)}</b></div>
+      </div>
+      <div class="flex" style="justify-content:space-between;font-size:0.68rem;color:var(--txt-d);">
+        <span>🕒 ${p.is_bot ? 'Bot Hesap' : timeAgo(p.last_seen || p.created_at)}</span>
+        <button class="btn btn-xs btn-primary" onclick="event.stopPropagation();viewPlayer(${p.id})">⚙️ Detay & Düzenle</button>
+      </div>
+    </div>`;
   }
 
-  html += '</tbody></table></div>';
+  tableHtml += '</tbody></table></div>';
+  mobileHtml += '</div>';
 
+  let pagHtml = '';
   const totalPages = Math.ceil(data.total / data.limit);
   if (totalPages > 1) {
-    html += '<div class="pagination">';
-    if (data.page > 1) html += `<button class="btn btn-sm" onclick="searchPlayers(${data.page - 1})">&laquo;</button>`;
-    html += `<span>${data.page} / ${totalPages}</span>`;
-    if (data.page < totalPages) html += `<button class="btn btn-sm" onclick="searchPlayers(${data.page + 1})">&raquo;</button>`;
-    html += '</div>';
+    pagHtml += '<div class="pagination">';
+    if (data.page > 1) pagHtml += `<button class="btn btn-sm" onclick="searchPlayers(${data.page - 1})">&laquo; Önceki</button>`;
+    pagHtml += `<span style="font-size:0.76rem;">Sayfa <b>${data.page}</b> / ${totalPages}</span>`;
+    if (data.page < totalPages) pagHtml += `<button class="btn btn-sm" onclick="searchPlayers(${data.page + 1})">Sonraki &raquo;</button>`;
+    pagHtml += '</div>';
   }
 
-  html += '</div>';
-  el.innerHTML = html;
+  el.innerHTML = tableHtml + mobileHtml + pagHtml;
 }
 
+// ── 4. OYUNCU YÖNETİM MODALI ──
 function viewPlayer(id) {
   api('/players/' + id).then(data => {
     if (data.error) { status(data.error, 'error'); return; }
-    showPlayerModal(data.player, data.logs || []);
-  }).catch(e => status(t('admin_connection_error'), 'error'));
+    showPlayerModal(data);
+  }).catch(() => status('Oyuncu detayı alınamadı', 'error'));
 }
 
-function showPlayerModal(player, logs) {
+function adjustInput(inputId, delta) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  const cur = parseInt(el.value) || 0;
+  el.value = Math.max(0, cur + delta);
+}
+
+function showPlayerModal(data) {
+  const p = data.player;
+  const inv = data.inventory || { cannons: [], ammo: [], items: [], planks: [] };
+  const af = data.activeFight;
+  const logs = data.logs || [];
+
   const modal = document.getElementById('playerModal');
-  document.getElementById('modalTitle').textContent = player.display_name || player.username + ' (#' + player.id + ')';
+  const isVip = p.vip_until && new Date(p.vip_until) > new Date();
+  document.getElementById('modalTitle').innerHTML = `
+    <span>⚓ ${esc(p.display_name || p.username)}</span>
+    <span style="color:var(--txt-m);font-size:0.78rem;">(#${p.id})</span>
+    ${p.is_admin ? '<span class="badge badge-admin">ADMIN</span>' : ''}
+    ${p.is_banned ? '<span class="badge badge-banned">BANLI</span>' : ''}
+    ${isVip ? '<span class="badge badge-vip">VIP</span>' : ''}
+    ${p.is_bot ? '<span class="badge badge-bot">BOT</span>' : ''}
+  `;
 
-  const isBanned = player.is_banned;
-  const isVip = player.vip_until && new Date(player.vip_until) > new Date();
-  const banExpired = player.ban_expires_at && new Date(player.ban_expires_at) < new Date();
-  const vipDate = player.vip_until ? new Date(player.vip_until).toLocaleDateString() : '-';
+  const ammoNames = { 1: 'Misket Güllesi', 2: 'Oyuk Gülle', 3: 'Patlayan Gülle' };
+  const cannonNames = { 1: '30 Pounder', 2: '55 Pounder', 3: '60 Pounder' };
+  const ammoSummary = (inv.ammo || []).map(a => `${ammoNames[a.ammo_type] || ('Tip '+a.ammo_type)}: <b>${fmt(a.quantity)}</b>`).join(' • ') || 'Yok';
+  const cannonSummary = (inv.cannons || []).map(c => `${cannonNames[c.cannon_type] || ('Top '+c.cannon_type)}: <b>${c.equipped}/${c.quantity}</b>`).join(' • ') || 'Yok';
+  const itemSummary = (inv.items || []).map(i => `${i.item_type.toUpperCase()}: <b>${fmt(i.quantity)}</b>`).join(' • ') || 'Yok';
+  const plankSummary = (inv.planks || []).map(pl => `${pl.plank_type}: <b>${fmt(pl.quantity)}</b>`).join(' • ') || 'Yok';
 
-  let html = '<div class="detail-grid">';
-  const fields = [
-    ['ID', player.id + ` <span class="copy-btn" onclick="copyText('${player.id}')" title="Kopyala">&#128203;</span>`],
-    ['Username', player.username],
-    ['Display Name', player.display_name || '-'],
-    ['Email', (player.email || '-') + ` <span class="copy-btn" onclick="copyText('${esc(player.email||'').replace(/'/g, "\\'")}')" title="Kopyala">&#128203;</span>`],
-    ['Level', player.level],
-    ['Ship Level', player.ship_level],
-    ['Gold', fmt(player.gold)],
-    ['Pearl', fmt(player.pearl)],
-    ['XP', fmt(player.xp)],
-    ['Elite Points', fmt(player.elite_points)],
-    ['HP', fmt(player.hp) + ' / ' + fmt(player.max_hp)],
-    ['Map Level', player.current_map_level],
-    ['Tower Level', player.tower_level],
-    ['PVP Points', player.pvp_points],
-    ['Daily Streak', player.daily_streak],
-    ['VIP Until', player.vip_until ? new Date(player.vip_until).toLocaleDateString() : '-'],
-    ['Device ID', player.device_id ? `<span class="truncate" style="display:inline-block;max-width:120px;vertical-align:middle;">${esc(player.device_id)}</span>` : '-'],
-    ['Created', player.created_at ? new Date(player.created_at).toLocaleDateString() : '-'],
-    ['Admin', player.is_admin ? `<span class="badge badge-admin">YES</span>` : 'No'],
-    ['Banned', isBanned ? `<span class="badge badge-banned">YES</span>` : `<span class="badge badge-ok">No</span>`],
-  ];
-  for (const [label, val] of fields) {
-    html += `<div class="label">${label}</div><div class="value">${val}</div>`;
-  }
-  if (isBanned) {
-    html += `<div class="label">Ban Reason</div><div class="value">${esc(player.ban_reason || '-')}</div>`;
-    html += `<div class="label">Banned At</div><div class="value">${player.banned_at ? new Date(player.banned_at).toLocaleString() : '-'}</div>`;
-    html += `<div class="label">Expires</div><div class="value">${banExpired ? '<span class="badge badge-expired">'+t('admin_ban_expired')+'</span>' : (player.ban_expires_at ? new Date(player.ban_expires_at).toLocaleString() : '<span class="badge badge-banned">'+t('admin_ban_permanent')+'</span>')}</div>`;
-  }
-  html += '</div>';
-
-  // Actions
-  html += '<div class="flex mt-8 mb-8" style="gap:6px;">';
-
-  if (isBanned) {
-    html += `<button class="btn btn-sm btn-success" onclick="unbanPlayer(${player.id})">Unban</button>`;
-  } else {
-    html += `<button class="btn btn-sm btn-danger" onclick="showBanForm(${player.id}, '${esc(player.username)}')">Ban</button>`;
-  }
-
-  if (!isVip) {
-    html += `<button class="btn btn-sm btn-warn" onclick="grantVip(${player.id})">${t('admin_add_vip').replace('{days}','7')}</button>`;
-  } else {
-    html += `<button class="btn btn-sm btn-warn" onclick="grantVip(${player.id})">${t('admin_add_vip_more')}</button>`;
-  }
-
-  html += '</div>';
-
-  // Compact ban form (hidden by default)
-  html += `<div id="banForm" style="display:none;" class="card">
-    <div class="flex" style="gap:6px;">
-      <input type="text" id="banReason" data-i18n-placeholder="admin_ban_reason_placeholder" placeholder="Ban reason..." style="flex:1;">
-      <select id="banDuration" class="w-auto" style="width:auto;">
-        <option value="0">${t('admin_ban_duration_permanent')}</option>
-        <option value="1">${t('admin_ban_duration_1h')}</option>
-        <option value="6">${t('admin_ban_duration_6h')}</option>
-        <option value="24">${t('admin_ban_duration_1d')}</option>
-        <option value="72">${t('admin_ban_duration_3d')}</option>
-        <option value="168">${t('admin_ban_duration_7d')}</option>
-        <option value="720">${t('admin_ban_duration_30d')}</option>
-      </select>
+  let html = `
+    <!-- HIZLI AKSİYONLAR -->
+    <div class="flex mb-12" style="background:var(--surface);padding:10px;border-radius:10px;border:1px solid var(--border);">
+      <button class="btn btn-sm btn-success" onclick="quickAction(${p.id}, 'heal')">❤️ Canı %100 Doldur (${fmt(p.hp)}/${fmt(p.max_hp)})</button>
+      <button class="btn btn-sm btn-warn" onclick="quickAction(${p.id}, 'unstuck')">⚔️ Savaşı Bitir ${af ? `(${esc(af.npc_name)})` : ''}</button>
+      <button class="btn btn-sm" onclick="quickAction(${p.id}, 'kick_session')">🔌 Oturumu Düşür</button>
+      <button class="btn btn-sm btn-warn" onclick="grantVipPrompt(${p.id}, 7)">👑 +7 Gün VIP</button>
+      <button class="btn btn-sm btn-warn" onclick="grantVipPrompt(${p.id}, 30)">👑 +30 Gün VIP</button>
+      ${isVip ? `<button class="btn btn-sm btn-danger" onclick="grantVipPrompt(${p.id}, 0)">VIP Kaldır</button>` : ''}
+      ${p.is_banned
+        ? `<button class="btn btn-sm btn-success" onclick="unbanPlayer(${p.id})">✅ Banı Kaldır (Cihaz Dahil)</button>`
+        : `<button class="btn btn-sm btn-danger" onclick="toggleBanForm()">🚫 Banla</button>`
+      }
     </div>
-    <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:0.75rem;cursor:pointer;">
-      <input type="checkbox" id="banDevice"> ${t('admin_ban_include_device')}
-    </label>
-    <button class="btn btn-sm btn-danger mt-8" onclick="confirmBan(${player.id})">${t('admin_ban_apply')}</button>
-  </div>`;
 
-  // Logs
-  if (logs && logs.length > 0) {
-    html += '<div class="card"><h3><span data-i18n="admin_recent_actions">Recent Actions</span></h3><div class="table-wrap"><table class="logs-table"><thead><tr><th>ID</th><th>Tip</th><th>Detay</th><th>IP</th><th>Tarih</th></tr></thead><tbody>';
-    for (const l of logs) {
-      let details = l.details;
-      try { const d = JSON.parse(l.details); details = JSON.stringify(d); } catch(e) {}
-      html += `<tr><td>${l.id}</td><td>${logTypeBadge(l.action_type)}</td><td title="${esc(details)}">${esc(details.length > 60 ? details.slice(0,60)+'...' : details)}</td><td>${esc(l.ip || '-')}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>`;
-    }
-    html += '</tbody></table></div>';
-  }
+    <!-- BAN FORMU -->
+    <div id="banForm" style="display:none;border-color:var(--danger);" class="card mb-12">
+      <div class="card-title mb-8" style="color:var(--danger);">🚫 Oyuncuyu Banla</div>
+      <div class="grid-2 mb-8">
+        <input type="text" id="banReason" placeholder="Ban sebebi (ör: Hile / Otomasyon)...">
+        <select id="banDuration">
+          <option value="0">Kalıcı (Süresiz)</option>
+          <option value="1">1 Saat</option>
+          <option value="6">6 Saat</option>
+          <option value="24">1 Gün (24 Saat)</option>
+          <option value="72">3 Gün</option>
+          <option value="168">7 Gün</option>
+          <option value="720">30 Gün</option>
+        </select>
+      </div>
+      <div class="flex" style="justify-content:space-between;">
+        <label style="display:flex;align-items:center;gap:7px;font-size:0.76rem;cursor:pointer;">
+          <input type="checkbox" id="banDevice" style="width:18px;min-height:18px;"> Cihazı da banla (${esc(p.device_id || 'Cihaz ID Yok')})
+        </label>
+        <button class="btn btn-sm btn-danger" onclick="confirmBan(${p.id})">🚫 Banı Uygula</button>
+      </div>
+    </div>
+
+    ${p.is_banned ? `
+      <div class="card mb-12" style="border-color:var(--danger);background:rgba(231,76,60,0.1);font-size:0.76rem;">
+        <b style="color:var(--danger);">🚫 Bu Hesap Banlı:</b> Sebep: <b>${esc(p.ban_reason || '-')}</b> •
+        Bitiş: <b>${p.ban_expires_at ? new Date(p.ban_expires_at).toLocaleString() : 'Kalıcı'}</b>
+      </div>
+    ` : ''}
+
+    <!-- KAYNAK & SEVİYE DÜZENLEME -->
+    <div class="card mb-12">
+      <div class="card-head">
+        <div class="card-title">💰 Kaynak, Seviye & Gemi Düzenle</div>
+        <button class="btn btn-sm btn-primary" onclick="savePlayerEdits(${p.id})">💾 DEĞİŞİKLİKLERİ KAYDET</button>
+      </div>
+      <div class="grid-3">
+        <div class="field-box">
+          <label>🪙 Altın (Gold)</label>
+          <input type="number" id="ed-gold" value="${p.gold || 0}">
+          <div class="quick-deltas">
+            <button class="btn btn-xs" onclick="adjustInput('ed-gold', 10000)">+10K</button>
+            <button class="btn btn-xs" onclick="adjustInput('ed-gold', 100000)">+100K</button>
+            <button class="btn btn-xs" onclick="adjustInput('ed-gold', 1000000)">+1M</button>
+          </div>
+        </div>
+        <div class="field-box">
+          <label>🔮 İnci (Pearl)</label>
+          <input type="number" id="ed-pearl" value="${p.pearl || 0}">
+          <div class="quick-deltas">
+            <button class="btn btn-xs" onclick="adjustInput('ed-pearl', 1000)">+1K</button>
+            <button class="btn btn-xs" onclick="adjustInput('ed-pearl', 5000)">+5K</button>
+            <button class="btn btn-xs" onclick="adjustInput('ed-pearl', 25000)">+25K</button>
+          </div>
+        </div>
+        <div class="field-box">
+          <label>⭐ Deneyim (XP)</label>
+          <input type="number" id="ed-xp" value="${p.xp || 0}">
+          <div class="quick-deltas">
+            <button class="btn btn-xs" onclick="adjustInput('ed-xp', 5000)">+5K</button>
+            <button class="btn btn-xs" onclick="adjustInput('ed-xp', 50000)">+50K</button>
+          </div>
+        </div>
+        <div class="field-box">
+          <label>🏆 Elit Puan (ELP)</label>
+          <input type="number" id="ed-elp" value="${p.elite_points || 0}">
+          <div class="quick-deltas">
+            <button class="btn btn-xs" onclick="adjustInput('ed-elp', 35000)">+35K</button>
+            <button class="btn btn-xs" onclick="adjustInput('ed-elp', 200000)">+200K</button>
+          </div>
+        </div>
+        <div class="field-box">
+          <label>📈 Oyuncu Level (1-10)</label>
+          <input type="number" id="ed-level" min="1" max="10" value="${p.level || 1}">
+        </div>
+        <div class="field-box">
+          <label>🚢 Elit Gemi Seviyesi (0-10)</label>
+          <input type="number" id="ed-ship" min="0" max="10" value="${p.ship_level || 0}">
+        </div>
+        <div class="field-box">
+          <label>🗺️ Bulunduğu Harita (1-10)</label>
+          <input type="number" id="ed-map" min="1" max="10" value="${p.current_map_level || 1}">
+        </div>
+        <div class="field-box">
+          <label>🗼 Kule Seviyesi (1-100)</label>
+          <input type="number" id="ed-tower" min="1" max="100" value="${p.tower_level || 1}">
+        </div>
+        <div class="field-box">
+          <label>⚔️ PvP Puanı</label>
+          <input type="number" id="ed-pvp" min="0" value="${p.pvp_points || 0}">
+        </div>
+      </div>
+    </div>
+
+    <!-- ENVANTER & EŞYA GÖNDERİMİ -->
+    <div class="card mb-12">
+      <div class="card-title mb-8">🎒 Envanter Özeti & Hızlı Eşya Ekle</div>
+      <div style="font-size:0.75rem;color:var(--txt-m);margin-bottom:10px;line-height:1.65;">
+        <div>💣 <b>Gülleler:</b> ${ammoSummary}</div>
+        <div>🔫 <b>Toplar (Takılı/Toplam):</b> ${cannonSummary}</div>
+        <div>🧪 <b>Sarf & Direk:</b> ${itemSummary} • ${plankSummary}</div>
+      </div>
+      <div class="flex" style="background:var(--surface);padding:9px;border-radius:9px;border:1px solid var(--border);">
+        <select id="grantSelect" style="flex:2;min-width:170px;">
+          <option value="ammo:1">💣 Misket Güllesi (Grapeshot)</option>
+          <option value="ammo:2">💣 Oyuk Gülle (Hollow Shot)</option>
+          <option value="ammo:3" selected>💣 Patlayan Gülle (Explosive Shot)</option>
+          <option value="item:barut">🧨 Barut (Gunpowder)</option>
+          <option value="item:zirh">🛡️ Zırh Plakası (Armor)</option>
+          <option value="cannon:1">🔫 30 Pounder Top</option>
+          <option value="cannon:2">🔫 55 Pounder Top</option>
+          <option value="cannon:3">🔫 60 Pounder Top</option>
+        </select>
+        <input type="number" id="grantQty" value="1000" placeholder="Miktar" style="flex:1;min-width:100px;">
+        <button class="btn btn-success" onclick="grantItemToPlayer(${p.id})">➕ Envantere Ekle</button>
+      </div>
+    </div>
+
+    <!-- HESAP META BİLGİLERİ -->
+    <div class="card" style="font-size:0.74rem;color:var(--txt-m);">
+      <div class="grid-2">
+        <div>📧 E-posta: <b style="color:var(--txt);">${esc(p.email || '-')}</b></div>
+        <div>📱 Cihaz ID: <b style="color:var(--txt);">${esc(p.device_id || '-')}</b></div>
+        <div>📅 Kayıt Tarihi: <b style="color:var(--txt);">${p.created_at ? new Date(p.created_at).toLocaleString() : '-'}</b></div>
+        <div>👑 VIP Bitiş: <b style="color:var(--txt);">${p.vip_until ? new Date(p.vip_until).toLocaleString() : 'Yok'}</b></div>
+      </div>
+    </div>
+  `;
 
   document.getElementById('modalContent').innerHTML = html;
-  modal.style.display = '';
+  modal.style.display = 'block';
 }
 
-function showBanForm(id, username) {
+function savePlayerEdits(id) {
+  const body = {
+    gold: document.getElementById('ed-gold').value,
+    pearl: document.getElementById('ed-pearl').value,
+    xp: document.getElementById('ed-xp').value,
+    elite_points: document.getElementById('ed-elp').value,
+    level: document.getElementById('ed-level').value,
+    ship_level: document.getElementById('ed-ship').value,
+    current_map_level: document.getElementById('ed-map').value,
+    tower_level: document.getElementById('ed-tower').value,
+    pvp_points: document.getElementById('ed-pvp').value
+  };
+  api(`/players/${id}/update`, { method: 'POST', body }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('💾 ' + d.message, 'success');
+    viewPlayer(id);
+    searchPlayers(currentPage);
+  });
+}
+
+function grantItemToPlayer(id) {
+  const val = document.getElementById('grantSelect').value.split(':');
+  const qty = parseInt(document.getElementById('grantQty').value);
+  if (!qty || isNaN(qty)) { status('Geçerli bir miktar girin', 'error'); return; }
+  api(`/players/${id}/grant-item`, {
+    method: 'POST',
+    body: { category: val[0], type: val[1], quantity: qty }
+  }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('🎒 ' + d.message, 'success');
+    viewPlayer(id);
+  });
+}
+
+function quickAction(id, action) {
+  api(`/players/${id}/quick-action`, { method: 'POST', body: { action } }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('✅ ' + d.message, 'success');
+    viewPlayer(id);
+    loadOverview();
+  });
+}
+
+function toggleBanForm() {
   const f = document.getElementById('banForm');
-  f.style.display = f.style.display === 'none' ? '' : 'none';
+  if (f) f.style.display = f.style.display === 'none' ? 'block' : 'none';
 }
 
 function confirmBan(id) {
   const reason = document.getElementById('banReason').value.trim();
-  if (!reason) { status(t('admin_ban_reason_required'), 'error'); return; }
+  if (!reason) { status('Ban sebebi girin', 'error'); return; }
   const duration = parseInt(document.getElementById('banDuration').value) || 0;
   const deviceBan = document.getElementById('banDevice').checked;
 
-  api('/ban', { method: 'POST', body: { player_id: id, reason, duration_hours: duration || null, device_ban: deviceBan } })
-    .then(data => {
-      if (data.error) { status(data.error, 'error'); return; }
-      status(data.message, 'success');
-      document.getElementById('banForm').style.display = 'none';
-      viewPlayer(id);
-      searchPlayers(currentPage);
-    }).catch(e => status(t('admin_connection_error'), 'error'));
+  api('/ban', {
+    method: 'POST',
+    body: { player_id: id, reason, duration_hours: duration || null, device_ban: deviceBan }
+  }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('🚫 ' + d.message, 'success');
+    viewPlayer(id);
+    searchPlayers(currentPage);
+    loadOverview();
+  });
 }
 
 function unbanPlayer(id) {
-  if (!confirm(t('admin_confirm_unban'))) return;
-  api('/unban', { method: 'POST', body: { player_id: id } })
-    .then(data => {
-      if (data.error) { status(data.error, 'error'); return; }
-      status(data.message, 'success');
-      viewPlayer(id);
-      searchPlayers(currentPage);
-    }).catch(e => status(t('admin_connection_error'), 'error'));
+  api('/unban', { method: 'POST', body: { player_id: id } }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('✅ ' + d.message, 'success');
+    viewPlayer(id);
+    searchPlayers(currentPage);
+    loadOverview();
+  });
 }
 
-function grantVip(id) {
-  const days = prompt(t('admin_prompt_vip_days'), '7');
-  if (!days || isNaN(days) || parseInt(days) < 1) return;
-  api('/vip', { method: 'POST', body: { player_id: id, days: parseInt(days) } })
-    .then(data => {
-      if (data.error) { status(data.error, 'error'); return; }
-      status(data.message, 'success');
-      viewPlayer(id);
-    }).catch(e => status(t('admin_connection_error'), 'error'));
-}
-
-function spawnAdmiral() {
-  const mapLevel = document.getElementById('admiralMap').value;
-  const resultEl = document.getElementById('admiralResult');
-  resultEl.textContent = '⏳ Spawnlanıyor...';
-  api('/admiral-spawn', { method: 'POST', body: { mapLevel: parseInt(mapLevel) } })
-    .then(data => {
-      if (data.error) { resultEl.textContent = '❌ ' + data.error; return; }
-      resultEl.textContent = '✅ ' + (data.message || 'Spawnlandı');
-    }).catch(e => { resultEl.textContent = '❌ ' + (e.message || 'Hata'); });
-}
-
-function spawnTiamat() {
-  const resultEl = document.getElementById('tiamatResult');
-  resultEl.textContent = '⏳ Spawnlanıyor...';
-  api('/tiamat-spawn', { method: 'POST' })
-    .then(data => {
-      if (data.error) { resultEl.textContent = '❌ ' + data.error; return; }
-      resultEl.textContent = '✅ ' + (data.message || 'Spawnlandı');
-    }).catch(e => { resultEl.textContent = '❌ ' + (e.message || 'Hata'); });
-}
-
-function sendPushAll() {
-  const title = document.getElementById('pushTitle').value.trim();
-  const body = document.getElementById('pushBody').value.trim();
-  const resultEl = document.getElementById('pushResult');
-  if (!title || !body) { resultEl.textContent = '⚠ Başlık ve mesaj gerekli'; return; }
-  resultEl.textContent = '⏳ Gönderiliyor...';
-  api('/push-all', { method: 'POST', body: { title, body } })
-    .then(data => {
-      if (data.error) { resultEl.textContent = '❌ ' + data.error; return; }
-      resultEl.textContent = '✅ ' + (data.message || 'Gönderildi');
-    }).catch(e => { resultEl.textContent = '❌ ' + (e.message || 'Hata'); });
+function grantVipPrompt(id, days) {
+  api('/vip', { method: 'POST', body: { player_id: id, days } }).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('👑 ' + d.message, 'success');
+    viewPlayer(id);
+    searchPlayers(currentPage);
+    loadOverview();
+  });
 }
 
 function closeModal() {
   document.getElementById('playerModal').style.display = 'none';
 }
 
-function logBadge(cls, label) {
-  return '<span class="badge ' + cls + '">' + esc(label) + '</span>';
-}
-function logTypeBadge(type) {
-  switch (type) {
-    case 'admin_ban': return logBadge('badge-danger', type);
-    case 'admin_unban': return logBadge('badge-ok', type);
-    case 'admin_vip': return logBadge('badge-vip', type);
-    case 'login': return logBadge('badge-info', type);
-    case 'register': return logBadge('badge-warn', type);
-    default: return logBadge('badge-ok', type);
+// ── 5. ETKİNLİK & PUSH ──
+function onEventTypeChange() {
+  const type = document.getElementById('evType').value;
+  const mult = document.getElementById('evMult').value;
+  if (type === 'npc_reward') {
+    document.getElementById('evName').value = `${mult}x Korsan Ganimeti`;
+    document.getElementById('evDesc').value = `Kaptan! Açık denizlerde batırdığın her NPC gemisinden kazanılan Altın, İnci ve TP ${mult} katına çıktı!`;
+  } else if (type === 'elp_reward') {
+    document.getElementById('evName').value = `${mult}x Elit Sancak Onuru`;
+    document.getElementById('evDesc').value = `Kaptan! Deniz savaşlarında güllelerinle kazandığın Elit Puanları (ELP) ${mult} katına çıktı!`;
+  } else if (type === 'damage') {
+    document.getElementById('evName').value = `${mult}x Barut Öfkesi`;
+    document.getElementById('evDesc').value = `Kaptan! Patlayan Gülle ile düşman gemilerine verdiğin yıkım hasarı ${mult} katına çıktı!`;
   }
 }
 
-// Logs
+function fillPushTemplate(tpl) {
+  const tEl = document.getElementById('pushTitle');
+  const bEl = document.getElementById('pushBody');
+  if (tpl === 'tiamat') {
+    tEl.value = '🐉 KARA SULAR KAYNIYOR: TİAMAT UYANDI!';
+    bEl.value = 'Kaptan! Kadim deniz ejderi Tiamat Harita 10 derinliklerinden yükseldi. Top lumbarlarını aç, barutları hazırla ve ganimetten payını al!';
+  } else if (tpl === 'admiral') {
+    tEl.value = '⚓ GÖZCÜ HAYKIRIYOR: AMİRAL FİLOSU UFUKTA!';
+    bEl.value = 'Kaptan! Korsan Amiralleri açık denizlerde demir attı. Yelkenleri fora et, gülleni sür ve amiral hazinesini yağmala!';
+  } else if (tpl === 'gold_event') {
+    tEl.value = '🪙 ALTIN ÇAĞI BAŞLADI: 2X KORSAN GANİMETİ!';
+    bEl.value = 'Kaptan! Denizlerde ganimet bolluğu var! Batırdığın her gemiden 2 kat Altın, İnci ve TP kazanma fırsatı başladı. Demir al!';
+  } else if (tpl === 'pvp') {
+    tEl.value = '🏴‍☠️ KARA SANCAKLAR ÇEKİLDİ: SULAR ISINIYOR!';
+    bEl.value = 'Kaptan! Açık denizlerde rakip korsanlar kol geziyor. Cephaneni kuşan, filona katıl ve denizlerin tek hakimi kimmiş göster!';
+  } else if (tpl === 'maint') {
+    tEl.value = '🔧 TERSANE DUYURUSU: KISA SÜRELİ BAKIM!';
+    bEl.value = 'Kaptan! Gemilerimizi güçlendirmek için açık denizlerde kısa süreli tersane bakımı yapılacaktır. Güvenli sulara demir atın!';
+  }
+}
+
+function loadActiveEvent() {
+  fetch(ORIGIN + '/api/events', { headers: { 'Authorization': 'Bearer ' + getToken() } })
+    .then(r => r.json())
+    .then(ev => {
+      const box = document.getElementById('activeEventBox');
+      if (!box) return;
+      if (ev && ev.isActive) {
+        const hrs = Math.floor((ev.remaining || 0) / 3600);
+        const mins = Math.floor(((ev.remaining || 0) % 3600) / 60);
+        box.innerHTML = `<span class="badge badge-ok">🟢 AKTİF ETKİNLİK</span> <b style="color:var(--gold-p);margin-left:6px;">${esc(ev.icon || '🎉')} ${esc(ev.name)} (${ev.mult}x)</b> — ${esc(ev.desc)} <span style="color:var(--warn);margin-left:6px;">(Kalan: ${hrs}s ${mins}dk)</span>`;
+      } else {
+        box.innerHTML = `<span class="badge badge-bot">Şu an aktif özel etkinlik yok</span> <span style="color:var(--txt-m);margin-left:6px;">Sıradaki otomatik etkinlik: <b>${esc(ev?.name || '-')}</b></span>`;
+      }
+    }).catch(() => {});
+}
+
+function startSpecialEvent() {
+  const type = document.getElementById('evType').value;
+  const mult = parseInt(document.getElementById('evMult').value) || 2;
+  const durationHours = parseInt(document.getElementById('evHours').value) || 24;
+  const name = document.getElementById('evName').value.trim();
+  const description = document.getElementById('evDesc').value.trim();
+  const icon = type === 'npc_reward' ? '💰' : type === 'elp_reward' ? '⭐' : '⚔️';
+
+  fetch(ORIGIN + '/api/events/admin/create', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + getToken(),
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest'
+    },
+    body: JSON.stringify({ name, description, icon, type, mult, durationHours })
+  }).then(r => r.json()).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status(`🎉 '${name}' etkinliği ${durationHours} saatliğine başlatıldı!`, 'success');
+    loadActiveEvent();
+  });
+}
+
+function stopActiveEvent() {
+  fetch(ORIGIN + '/api/events/admin/stop', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + getToken(),
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest'
+    }
+  }).then(r => r.json()).then(d => {
+    if (d.error) { status('❌ ' + d.error, 'error'); return; }
+    status('⏹ Özel etkinlik sonlandırıldı', 'info');
+    loadActiveEvent();
+  });
+}
+
+function sendPushAll() {
+  const title = document.getElementById('pushTitle').value.trim();
+  const body = document.getElementById('pushBody').value.trim();
+  const resultEl = document.getElementById('pushResult');
+  if (!title || !body) { status('Başlık ve mesaj gerekli', 'error'); return; }
+  resultEl.textContent = '⏳ Gönderiliyor...';
+  api('/push-all', { method: 'POST', body: { title, body } }).then(d => {
+    if (d.error) { resultEl.textContent = '❌ ' + d.error; return; }
+    resultEl.textContent = '✅ ' + d.message;
+    status('📨 ' + d.message, 'success');
+  });
+}
+
+// ── 6. LOGLAR ──
+function logTypeBadge(type) {
+  switch (type) {
+    case 'admin_ban': return '<span class="badge badge-danger">BAN</span>';
+    case 'admin_unban': return '<span class="badge badge-ok">UNBAN</span>';
+    case 'admin_vip': return '<span class="badge badge-vip">VIP</span>';
+    case 'admin_edit': return '<span class="badge badge-warn">DÜZENLEME</span>';
+    case 'admin_grant': return '<span class="badge badge-info">EŞYA EKLEME</span>';
+    case 'admin_bot_config': return '<span class="badge badge-info">BOT AYAR</span>';
+    case 'login': return '<span class="badge badge-info">GİRİŞ</span>';
+    case 'register': return '<span class="badge badge-ok">KAYIT</span>';
+    default: return `<span class="badge badge-bot">${esc(type)}</span>`;
+  }
+}
+
+function formatLogDetails(raw) {
+  if (!raw) return '-';
+  try {
+    const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Object.entries(obj).map(([k, v]) => `<b>${esc(k)}:</b> ${esc(typeof v === 'object' ? JSON.stringify(v) : v)}`).join(' • ');
+  } catch (e) {
+    return esc(String(raw));
+  }
+}
+
 function loadLogs(page = 1) {
   const type = document.getElementById('logTypeFilter').value;
-  const url = '/logs?page=' + page + '&limit=100' + (type ? '&type=' + encodeURIComponent(type) : '');
-  document.getElementById('logsList').innerHTML = '<div class="card" style="text-align:center;color:var(--txt-m);padding:20px;">⏳ Yükleniyor...</div>';
+  const search = document.getElementById('logSearch').value.trim();
+  const url = `/logs?page=${page}&limit=80` + (type ? `&type=${encodeURIComponent(type)}` : '') + (search ? `&search=${encodeURIComponent(search)}` : '');
+  document.getElementById('logsList').innerHTML = '<div style="text-align:center;color:var(--txt-m);padding:20px;">⏳ Yükleniyor...</div>';
   api(url).then(data => {
     if (data.error) { status(data.error, 'error'); return; }
     renderLogs(data);
-  }).catch(e => status(t('admin_connection_error'), 'error'));
+  });
 }
 
 function renderLogs(data) {
   const el = document.getElementById('logsList');
   if (!data.logs || data.logs.length === 0) {
-    el.innerHTML = `<div class="card" style="text-align:center;color:var(--txt-m);padding:30px;">${t('admin_no_results_logs')}</div>`;
+    el.innerHTML = '<div style="text-align:center;color:var(--txt-m);padding:25px;">Kayıt bulunamadı.</div>';
     return;
   }
 
-  let html = '<div class="card"><div class="table-wrap"><table class="logs-table"><thead><tr><th>ID</th><th>Oyuncu</th><th>Tip</th><th>Detay</th><th>IP</th><th>Tarih</th></tr></thead><tbody>';
-  for (const l of data.logs) {
-    let details = l.details;
-    try { const d = JSON.parse(l.details); details = JSON.stringify(d); } catch(e) {}
-    html += `<tr><td>${l.id}</td><td>${esc(l.username || '-')} (${l.player_id})</td><td>${logTypeBadge(l.action_type)}</td><td title="${esc(details)}">${esc(details.length > 80 ? details.slice(0,80)+'...' : details)}</td><td>${esc(l.ip || '-')}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>`;
-  }
-  html += '</tbody></table></div>';
+  let tableHtml = '<div class="table-wrap desktop-table"><table><thead><tr><th>ID</th><th>Kullanıcı</th><th>İşlem</th><th>Detay</th><th>IP</th><th>Tarih</th></tr></thead><tbody>';
+  let mobileHtml = '<div class="m-card-list">';
 
+  for (const l of data.logs) {
+    const clickAttr = l.player_id ? `onclick="viewPlayer(${l.player_id})"` : '';
+    tableHtml += `<tr class="clickable" ${clickAttr}>
+      <td>#${l.id}</td>
+      <td><b>${esc(l.username || '-')}</b> <span style="color:var(--txt-d);">(#${l.player_id || '-'})</span></td>
+      <td>${logTypeBadge(l.action_type)}</td>
+      <td style="font-size:0.7rem;max-width:340px;">${formatLogDetails(l.details)}</td>
+      <td style="font-size:0.7rem;color:var(--txt-m);">${esc(l.ip || '-')}</td>
+      <td style="font-size:0.68rem;color:var(--txt-m);">${new Date(l.created_at).toLocaleString()}</td>
+    </tr>`;
+
+    mobileHtml += `<div class="m-item-card" ${clickAttr}>
+      <div class="m-item-top">
+        <div><b>${esc(l.username || '-')}</b> <span style="color:var(--txt-d);font-size:0.72rem;">#${l.player_id || '-'}</span></div>
+        ${logTypeBadge(l.action_type)}
+      </div>
+      <div style="font-size:0.72rem;color:var(--txt-m);word-break:break-word;">${formatLogDetails(l.details)}</div>
+      <div class="flex" style="justify-content:space-between;font-size:0.66rem;color:var(--txt-d);">
+        <span>IP: ${esc(l.ip || '-')}</span>
+        <span>${new Date(l.created_at).toLocaleString()}</span>
+      </div>
+    </div>`;
+  }
+
+  tableHtml += '</tbody></table></div>';
+  mobileHtml += '</div>';
+
+  let pagHtml = '';
   const totalPages = Math.ceil(data.total / data.limit);
   if (totalPages > 1) {
-    html += '<div class="pagination">';
-    if (data.page > 1) html += `<button class="btn btn-sm" onclick="loadLogs(${data.page - 1})">&laquo;</button>`;
-    html += `<span>${data.page} / ${totalPages}</span>`;
-    if (data.page < totalPages) html += `<button class="btn btn-sm" onclick="loadLogs(${data.page + 1})">&raquo;</button>`;
-    html += '</div>';
+    pagHtml += '<div class="pagination">';
+    if (data.page > 1) pagHtml += `<button class="btn btn-sm" onclick="loadLogs(${data.page - 1})">&laquo; Önceki</button>`;
+    pagHtml += `<span>Sayfa <b>${data.page}</b> / ${totalPages}</span>`;
+    if (data.page < totalPages) pagHtml += `<button class="btn btn-sm" onclick="loadLogs(${data.page + 1})">Sonraki &raquo;</button>`;
+    pagHtml += '</div>';
   }
-
-  html += '</div>';
-  el.innerHTML = html;
+  el.innerHTML = tableHtml + mobileHtml + pagHtml;
 }
 
-function esc(s) {
-  if (s === null || s === undefined) return '';
-  const d = document.createElement('div'); d.textContent = String(s); return d.innerHTML;
-}
-
-function fmt(n) {
-  if (n === null || n === undefined) return '0';
-  return Number(n).toLocaleString();
-}
-
-// Init
-loadLogs();
-searchPlayers(1);
-
-// Close modal on backdrop click
 document.getElementById('playerModal').addEventListener('click', function(e) {
   if (e.target === this) closeModal();
 });
@@ -559,23 +1952,10 @@ document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') closeModal();
 });
 
-function copyText(text) {
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => status('✅ Kopyalandı: ' + text.slice(0, 24), 'success')).catch(() => fallbackCopy(text));
-  } else {
-    fallbackCopy(text);
-  }
-}
-function fallbackCopy(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  try { document.execCommand('copy'); status('✅ Kopyalandı: ' + text.slice(0, 24), 'success'); } catch (e) {}
-  document.body.removeChild(ta);
-}
+// INIT
+loadOverview();
+loadBotConfig();
+searchPlayers(1);
 </script>
 </body>
 </html>

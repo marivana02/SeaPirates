@@ -141,9 +141,10 @@ async function selectRandomAdmiralTarget(pool, mapLevel, npcDamage, excludePlaye
   try {
     if (useOwnTxn) await targetClient.query("SET lock_timeout = '3s'");
     if (useOwnTxn) await targetClient.query('BEGIN');
+    // Sahadaki tüm canlı gemiler (saldıran oyuncu dahil) arasından rastgele 1 hedef seç
     const partRes = await targetClient.query(
-      'SELECT player_id, username, current_hp FROM admiral_damage WHERE map_level = $1 AND current_hp > 0 AND player_id != $2',
-      [mapLevel, excludePlayerId]
+      'SELECT player_id, username, current_hp FROM admiral_damage WHERE map_level = $1 AND current_hp > 0',
+      [mapLevel]
     );
 
     let targetHitId = null;
@@ -187,9 +188,9 @@ async function selectRandomTiamatTarget(pool, npcDamage, excludePlayerId, client
   try {
     if (useOwnTxn) await targetClient.query("SET lock_timeout = '3s'");
     if (useOwnTxn) await targetClient.query('BEGIN');
+    // Sahadaki tüm canlı gemiler (saldıran oyuncu dahil) arasından rastgele 1 hedef seç
     const partRes = await targetClient.query(
-      'SELECT player_id, username, current_hp FROM tiamat_damage WHERE current_hp > 0 AND player_id != $1 AND spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1)',
-      [excludePlayerId]
+      'SELECT player_id, username, current_hp FROM tiamat_damage WHERE current_hp > 0 AND spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1)'
     );
 
     let targetHitId = null;

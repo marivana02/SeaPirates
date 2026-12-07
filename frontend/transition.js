@@ -4,12 +4,58 @@
 
   window._pageIntervals = [];
 
+  function dismissKeyboard(forceImeReset) {
+    try {
+      if (window.AndroidNative && typeof window.AndroidNative.hideKeyboard === 'function') {
+        try { window.AndroidNative.hideKeyboard(); } catch (e) {}
+      }
+      if (navigator.virtualKeyboard && typeof navigator.virtualKeyboard.hide === 'function') {
+        try { navigator.virtualKeyboard.hide(); } catch (e) {}
+      }
+      var cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.Keyboard && typeof cap.Plugins.Keyboard.hide === 'function') {
+        try { cap.Plugins.Keyboard.hide(); } catch (e) {}
+      }
+      if (window.Keyboard && typeof window.Keyboard.hide === 'function') {
+        try { window.Keyboard.hide(); } catch (e) {}
+      }
+      document.querySelectorAll('input, textarea, select').forEach(function (el) {
+        try {
+          if (forceImeReset && el.type !== 'checkbox' && el.type !== 'radio') {
+            el.setAttribute('inputmode', 'none');
+            el.setAttribute('readonly', 'readonly');
+            el.disabled = true;
+          }
+          el.blur();
+        } catch (e) {}
+      });
+      if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+        try { document.activeElement.blur(); } catch (e) {}
+      }
+      if (window.getSelection) {
+        var sel = window.getSelection();
+        if (sel && sel.removeAllRanges) {
+          try { sel.removeAllRanges(); } catch (e) {}
+        }
+      }
+      if (document.body) {
+        document.body.tabIndex = -1;
+        document.body.style.outline = 'none';
+        try { document.body.focus({ preventScroll: true }); } catch (e) { try { document.body.focus(); } catch (_) {} }
+        try { document.body.blur(); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  window.dismissKeyboard = dismissKeyboard;
+
+
   function clearPageIntervals() {
     window._pageIntervals.forEach(function (id) { clearInterval(id); });
     window._pageIntervals = [];
   }
 
   window.goTo = function (url) {
+    dismissKeyboard(true);
     if (!url || url === '#' || url.startsWith('javascript:')) return;
     clearPageIntervals();
     sessionStorage.setItem('sp_navigating', '1');
@@ -468,7 +514,44 @@
   document.body.appendChild(s);
 })();
 
-/* ─── TABLET ORANTILI ÖLÇEK — 430px tasarımı geniş ekranlara ölçekler ─── */
+
+  var _isLoginPage = /(^|\/)(index\.html)?$/i.test(window.location.pathname || '');
+  function onPageEnterDismissKeyboard() {
+    if (_isLoginPage) return; // Giriş sayfasında kullanıcının inputa dokunuşunu kesme
+    var justLoggedIn = false;
+    try {
+      justLoggedIn = sessionStorage.getItem('sp_just_logged_in') === '1';
+      if (justLoggedIn) sessionStorage.removeItem('sp_just_logged_in');
+    } catch (e) {}
+    if (typeof window.dismissKeyboard === 'function') {
+      window.dismissKeyboard(false);
+      if (justLoggedIn) {
+        setTimeout(function () { window.dismissKeyboard(false); }, 100);
+        setTimeout(function () { window.dismissKeyboard(false); }, 300);
+        setTimeout(function () { window.dismissKeyboard(false); }, 600);
+      }
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onPageEnterDismissKeyboard);
+  } else {
+    onPageEnterDismissKeyboard();
+  }
+  window.addEventListener('pageshow', function () {
+    if (!_isLoginPage && typeof window.dismissKeyboard === 'function') window.dismissKeyboard(false);
+  });
+  window.addEventListener('pagehide', function () {
+    if (typeof window.dismissKeyboard === 'function') window.dismissKeyboard(true);
+  });
+  window.addEventListener('beforeunload', function () {
+    if (typeof window.dismissKeyboard === 'function') window.dismissKeyboard(true);
+  });
+  if (!_isLoginPage) {
+    setTimeout(function () { if (typeof window.dismissKeyboard === 'function') window.dismissKeyboard(false); }, 120);
+    setTimeout(function () { if (typeof window.dismissKeyboard === 'function') window.dismissKeyboard(false); }, 350);
+  }
+
+  /* ─── TABLET ORANTILI ÖLÇEK — 430px tasarımı geniş ekranlara ölçekler ─── */
 (function () {
   'use strict';
   function applyScale() {

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
@@ -6,11 +6,11 @@
   <title>SeaPirates — Equipment</title>
   <link rel="stylesheet" href="fonts.css?v=1">
   <link rel="stylesheet" href="style.css">
-  <script src="js/lang.js?v=2"></script>
+  <script src="js/lang.js?v=4"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="transition.js?v=16"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
     :root{
@@ -202,13 +202,13 @@
       color:var(--gold);text-transform:uppercase;letter-spacing:0.08em;
       margin-bottom:10px;text-align:center;
     }
-    .stats-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+    .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
     .stat-box{
       background:rgba(0,0,0,0.4);border:1px solid rgba(200,150,42,0.15);border-radius:6px;
       padding:8px 6px;text-align:center;
     }
     .stat-k{font-size:0.58rem;color:var(--txt-m);text-transform:uppercase;display:block;margin-bottom:3px;}
-    .stat-v{font-size:0.85rem;font-weight:700;color:var(--gold-b);}
+    .stat-v{font-size:clamp(0.72rem, 2.5vw, 0.85rem);font-weight:700;color:var(--gold-b);white-space:nowrap;}
 
     ::-webkit-scrollbar{width:4px;}
     ::-webkit-scrollbar-track{background:transparent;}
@@ -364,7 +364,13 @@
     });
 
     document.getElementById('stat-hp').textContent    = (state.baseHp + hpBonus).toLocaleString('en-US');
-    document.getElementById('stat-dmg').textContent   = totalDmg > 0 ? totalDmg.toLocaleString('en-US') : '—';
+    if (totalDmg > 0) {
+      const minDmg = Math.round(totalDmg * 0.93);
+      const maxDmg = Math.round(totalDmg * 1.07);
+      document.getElementById('stat-dmg').textContent = minDmg.toLocaleString('en-US') + ' – ' + maxDmg.toLocaleString('en-US');
+    } else {
+      document.getElementById('stat-dmg').textContent = '—';
+    }
     document.getElementById('stat-reload').textContent = atisSure > 0 ? atisSure.toFixed(2) + ' sn' : '—';
     document.getElementById('stat-repair').textContent = repairBonus > 0 ? '+' + repairBonus : '+0';
 
@@ -455,7 +461,7 @@
     card.innerHTML = `
       <div class="item-img-wrap">
         <img src="${item.img}" class="item-img" alt="${displayName}"/>
-        <div class="item-qty-badge">×${Number(qty).toLocaleString('tr-TR')}</div>
+        <div class="item-qty-badge">×${Number(qty).toLocaleString((typeof currentLang !== 'undefined' && currentLang === 'tr') ? 'tr-TR' : 'en-US')}</div>
       </div>
       <div class="item-meta">
         <div class="item-name">${displayName}</div>

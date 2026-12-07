@@ -7,11 +7,11 @@
   <title>SeaPirates — Glitter Sea</title>
   <link rel="stylesheet" href="fonts.css?v=1">
   <link rel="stylesheet" href="style.css">
-  <script src="js/lang.js?v=2"></script>
+  <script src="js/lang.js?v=4"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="transition.js?v=16"></script>
   <script src="effects/clouds.js?v=1"></script>
   <script>document.addEventListener('DOMContentLoaded', startClouds);</script>
   <style>
@@ -756,13 +756,19 @@
               updatePlayerUI(data.player);
               if (data.glitterRemaining !== undefined) {
                 const lbl = document.getElementById('glitter-limit-lbl');
-                if (lbl) lbl.textContent = `${data.glitterRemaining}/200`;
+                const maxLim = data.glitterLimit || 100;
+                if (lbl) lbl.textContent = `${data.glitterRemaining}/${maxLim}`;
               }
               if (data.leveledUp) {
                 toast2(`🎉 LEVEL UP! \u2192 ${data.newLevel} LVL`, 'ok');
               }
-            } else if (data.error !== 'err_glitter_too_fast' && data.error !== 'err_glitter_hourly_limit') {
-              toast2(data.error || t('glitter_collect_fail'), 'err');
+            } else if (data.error === 'err_glitter_hourly_limit') {
+              const lbl = document.getElementById('glitter-limit-lbl');
+              const maxLim = data.glitterLimit || 100;
+              if (lbl) lbl.textContent = `0/${maxLim}`;
+              toast2(t('err_glitter_hourly_limit'), 'err');
+            } else if (data.error !== 'err_too_fast' && data.error !== 'err_glitter_too_fast') {
+              toast2(t(data.error) || data.error || t('glitter_collect_fail'), 'err');
             }
           } catch (err) {
             logError('glitter:collect', err);

@@ -15,8 +15,19 @@
     return context + '::' + (message || '');
   }
 
+  function isNetworkFetchError(msg) {
+    if (!msg) return false;
+    var m = String(msg).toLowerCase();
+    return m.indexOf('failed to fetch') !== -1 ||
+           m.indexOf('networkerror') !== -1 ||
+           m.indexOf('load failed') !== -1 ||
+           m.indexOf('network request failed') !== -1 ||
+           m.indexOf('the user aborted a request') !== -1;
+  }
+
   window.logError = function (context, error) {
     var message = error && error.message ? error.message : String(error || 'unknown');
+    if (isNetworkFetchError(message)) return;
     var stack = error && error.stack ? error.stack : '';
     var dkey = dedupKey(context, message);
     if (_dedupCache[dkey] && Date.now() - _dedupCache[dkey] < _DEDUP_TTL) return;

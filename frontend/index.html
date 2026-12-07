@@ -118,11 +118,58 @@ window.t = window.t || function(key, vars) {
 };
   </script>
   <script>
-window.goTo = window.goTo || function(url) { if (url && url !== '#') { sessionStorage.setItem('sp_navigating','1'); window.location.href = url; } };
+
+    function dismissKeyboard(hardLockInputs) {
+      try {
+        if (window.AndroidNative && typeof window.AndroidNative.hideKeyboard === 'function') {
+          try { window.AndroidNative.hideKeyboard(); } catch (e) {}
+        }
+        if (navigator.virtualKeyboard && typeof navigator.virtualKeyboard.hide === 'function') {
+          try { navigator.virtualKeyboard.hide(); } catch (e) {}
+        }
+        var cap = window.Capacitor;
+        if (cap && cap.Plugins && cap.Plugins.Keyboard && typeof cap.Plugins.Keyboard.hide === 'function') {
+          try { cap.Plugins.Keyboard.hide(); } catch (e) {}
+        }
+        if (window.Keyboard && typeof window.Keyboard.hide === 'function') {
+          try { window.Keyboard.hide(); } catch (e) {}
+        }
+        // Aktif input'u inputmode="none" + readonly + (gerekirse) disabled yaparak Android WebView IME'yi kesin kapat
+        document.querySelectorAll('input, textarea, select').forEach(function(el) {
+          try {
+            if (hardLockInputs && el.type !== 'checkbox' && el.type !== 'radio') {
+              el.setAttribute('inputmode', 'none');
+              el.setAttribute('readonly', 'readonly');
+              el.disabled = true;
+            }
+            el.blur();
+          } catch(e) {}
+        });
+        if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+          try { document.activeElement.blur(); } catch(e) {}
+        }
+        if (window.getSelection) {
+          var sel = window.getSelection();
+          if (sel && sel.removeAllRanges) {
+            try { sel.removeAllRanges(); } catch(e) {}
+          }
+        }
+        // Görünür viewport içinde düzenlenemeyen öğeye (body) odak taşıyıp bırak — Android WebView TEXT_INPUT_TYPE_NONE tetikler
+        if (document.body) {
+          document.body.tabIndex = -1;
+          document.body.style.outline = 'none';
+          try { document.body.focus({ preventScroll: true }); } catch(e) { try { document.body.focus(); } catch(_) {} }
+          try { document.body.blur(); } catch(e) {}
+        }
+      } catch(e) {}
+    }
+    window.dismissKeyboard = dismissKeyboard;
+
+window.goTo = window.goTo || function(url) { if (url && url !== '#') { if (typeof dismissKeyboard === 'function') dismissKeyboard(true); sessionStorage.setItem('sp_navigating','1'); window.location.href = url; } };
 window.showAlert = window.showAlert || function(msg) { alert(msg); };
   </script>
-  <script src="js/lang.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="js/lang.js?v=4"></script>
+  <script src="transition.js?v=16"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
@@ -501,6 +548,25 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       color: var(--gold-bright);
     }
   </style>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      // Login/Register butonuna dokunulduğu anda klavyeyi indir (inputları kilitlemeden önce blur + native hide)
+      ['login-btn', 'reg-btn'].forEach(function(id) {
+        var b = document.getElementById(id);
+        if (b) {
+          b.addEventListener('pointerdown', function() { dismissKeyboard(false); }, { passive: true });
+          b.addEventListener('touchstart', function() { dismissKeyboard(false); }, { passive: true });
+        }
+      });
+      // Form dışı boş alana dokunulunca da klavyeyi kapat
+      document.addEventListener('touchstart', function(e) {
+        if (!e.target.closest('input, textarea, select, button, label, a')) {
+          dismissKeyboard(false);
+        }
+      }, { passive: true });
+    });
+  </script>
 </head>
 <body>
   <div class="page-bg"></div>
@@ -727,26 +793,51 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       b.classList.toggle('loading',on); b.disabled=on;
     }
 
+    function unlockFormInputs(panelSelector) {
+      document.querySelectorAll(panelSelector + ' input').forEach(function(inp) {
+        if (inp.type === 'checkbox' || inp.type === 'radio') return;
+        inp.disabled = false;
+        inp.removeAttribute('inputmode');
+        if (inp.classList.contains('pw-mask')) {
+          inp.setAttribute('readonly', '');
+        } else {
+          inp.removeAttribute('readonly');
+        }
+      });
+    }
+
     /* ── LOGIN ── */
     async function doLogin(){
-      clearErrs();
-      clearFormMsg();
       const username=document.getElementById('l-user').value.trim();
       const password=pwValue('l-pw');
       const remember=document.getElementById('remember').checked;
-      if(!username){showErr('l-user-err');return;}
-      if(!password){showErr('l-pass-err');return;}
+
+      // Login butonuna basıldığı anda klavyeyi kesin olarak kapat
+      dismissKeyboard(true);
+      clearErrs();
+      clearFormMsg();
+      if(!username){unlockFormInputs('#panel-login');showErr('l-user-err');return;}
+      if(!password){unlockFormInputs('#panel-login');showErr('l-pw-err');return;}
+
       setLoading('login-btn',true);
       try {
         const data = await API.post('/auth/login', { username, password, deviceId: localStorage.getItem('sp_device_id') });
         Auth.login(data.token, data.player, remember);
         if (remember) { localStorage.setItem('sp_remembered_username', username); }
+        sessionStorage.setItem('sp_just_logged_in', '1');
+        dismissKeyboard(true);
         showFormMsg(t('login_welcome', { name: data.player.display_name || data.player.username }), 'ok');
-        setTimeout(()=>goTo('home.html'),1500);
+        setTimeout(() => dismissKeyboard(true), 150);
+        setTimeout(()=>{
+          dismissKeyboard(true);
+          goTo('home.html');
+        }, 650);
       } catch (err) {
-          if (err.status === 403 && err.message === 'err_device_banned') {
-            showFormMsg('🚫 ' + t('ban_notification_title') + '\n' + t('ban_reason_label') + ' This device is banned.', 'err');
-          } else if (err.status === 403 && err.message === 'err_account_banned' && err.data) {
+        // Hata durumunda kilitleri kaldır
+        unlockFormInputs('#panel-login');
+        if (err.status === 403 && err.message === 'err_device_banned') {
+          showFormMsg('🚫 ' + t('ban_notification_title') + '\n' + t('ban_reason_label') + ' This device is banned.', 'err');
+        } else if (err.status === 403 && err.message === 'err_account_banned' && err.data) {
           const d = err.data;
           let banMsg = '🚫 ' + t('ban_notification_title');
           if (d.ban_reason) banMsg += '\n📝 ' + t('ban_reason_label') + ' ' + d.ban_reason;
@@ -773,28 +864,37 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
 
     /* ── REGISTER ── */
     async function doRegister(){
-      clearErrs();
-      clearFormMsg();
       const username=document.getElementById('r-user').value.trim();
       const email=document.getElementById('r-email').value.trim();
       const password=pwValue('r-pw1');
       const pass2=pwValue('r-pw2');
       const terms=document.getElementById('terms').checked;
+
+      dismissKeyboard(true);
+      clearErrs();
+      clearFormMsg();
       let ok=true;
       if(!username||!/^[a-zA-Z0-9_]{5,12}$/.test(username)){showErr('r-user-err');ok=false;}
       if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){showErr('r-email-err');ok=false;}
       if(!password||password.length<6){showErr('r-pass-err');ok=false;}
       if(password!==pass2){showErr('r-pass2-err');ok=false;}
       if(!terms){showErr('terms-err');ok=false;}
-      if(!ok)return;
+      if(!ok){unlockFormInputs('#panel-register');return;}
 
       setLoading('reg-btn',true);
       try {
         const data = await API.post('/auth/register', { username, email, password, deviceId: localStorage.getItem('sp_device_id') });
         Auth.login(data.token, data.player, true);
+        sessionStorage.setItem('sp_just_logged_in', '1');
+        dismissKeyboard(true);
         showFormMsg(t('register_welcome', { name: data.player.display_name || data.player.username }), 'ok');
-        setTimeout(()=>goTo('home.html'),1500);
+        setTimeout(() => dismissKeyboard(true), 150);
+        setTimeout(()=>{
+          dismissKeyboard(true);
+          goTo('home.html');
+        }, 650);
       } catch (err) {
+        unlockFormInputs('#panel-register');
         if (err.status === 403 && err.message === 'err_device_banned') {
           showFormMsg('🚫 This device is banned. Registration not allowed.', 'err');
         } else if (err.data && err.data.network) {

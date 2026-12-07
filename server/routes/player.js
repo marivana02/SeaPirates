@@ -9,5 +9,6 @@ router.use(require('./player/glitter'));
 router.use(require('./player/dailyReward'));
 router.use(require('./player/levelBonus'));
 router.use(require('./player/pvp'));
+router.use(require('./player/autoFarm'));
 
 module.exports = router;

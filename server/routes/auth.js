@@ -72,15 +72,54 @@ router.post('/register', registerRateLimiter, validate(registerRules), asyncHand
 
   const hashedPassword = await bcrypt.hash(password, 10);
 
-  const result = await pool.query(
-    `INSERT INTO players 
-      (username, display_name, email, password, gold, pearl, xp, level, elite_points, ship_level, hp, max_hp, device_id)
-     VALUES ($1, $1, $2, $3, 5000, 0, 0, 1, 0, 0, 10000, 10000, $4)
-     RETURNING id, username, display_name, email, gold, pearl, xp, level, elite_points, ship_level, hp, max_hp`,
-    [username, email, hashedPassword, deviceIdHeader]
-  );
+  const client = await pool.connect();
+  let player;
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `INSERT INTO players 
+        (username, display_name, email, password, gold, pearl, xp, level, elite_points, ship_level, hp, max_hp, device_id)
+       VALUES ($1, $1, $2, $3, 10000, 100, 0, 1, 0, 0, 10000, 10000, $4)
+       RETURNING id, username, display_name, email, gold, pearl, xp, level, elite_points, ship_level, hp, max_hp`,
+      [username, email, hashedPassword, deviceIdHeader]
+    );
+    player = result.rows[0];
 
-  const player = result.rows[0];
+    // Starter Cannons: 10x 30-Pounder, fully equipped
+    await client.query(
+      `INSERT INTO player_cannons (player_id, cannon_type, quantity, equipped) VALUES ($1, 1, 10, 10)
+       ON CONFLICT (player_id, cannon_type) DO UPDATE SET quantity = EXCLUDED.quantity, equipped = EXCLUDED.equipped`,
+      [player.id]
+    );
+
+    // Starter Ammo: 5000 Misket, 3000 Oyuk, 500 Patlayan
+    await client.query(
+      `INSERT INTO player_ammo (player_id, ammo_type, quantity) VALUES ($1, 1, 5000), ($1, 2, 3000), ($1, 3, 500)
+       ON CONFLICT (player_id, ammo_type) DO UPDATE SET quantity = EXCLUDED.quantity`,
+      [player.id]
+    );
+
+    // Starter Planks: 5x Tahta Kiris, fully equipped
+    await client.query(
+      `INSERT INTO player_planks (player_id, plank_type, quantity, equipped) VALUES ($1, 'tahta', 5, 5)
+       ON CONFLICT (player_id, plank_type) DO UPDATE SET quantity = EXCLUDED.quantity, equipped = EXCLUDED.equipped`,
+      [player.id]
+    );
+
+    // Starter Consumables: 100 Barut, 100 Zirh
+    await client.query(
+      `INSERT INTO player_items (player_id, item_type, quantity) VALUES ($1, 'barut', 100), ($1, 'zirh', 100)
+       ON CONFLICT (player_id, item_type) DO UPDATE SET quantity = EXCLUDED.quantity`,
+      [player.id]
+    );
+
+    await client.query('COMMIT');
+  } catch (regErr) {
+    await client.query('ROLLBACK');
+    throw regErr;
+  } finally {
+    client.release();
+  }
 
   const token = jwt.sign(
     { id: player.id, username: player.username, isAdmin: !!player.is_admin, session_counter: 0 },

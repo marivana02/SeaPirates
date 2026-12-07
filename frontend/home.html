@@ -7,8 +7,8 @@
   <title data-i18n="home_title">SeaPirates - Ana Sayfa</title>
   <link rel="stylesheet" href="fonts.css?v=1">
   <link rel="stylesheet" href="style.css">
-  <script src="js/lang.js?v=2"></script>
-  <script src="transition.js?v=12"></script>
+  <script src="js/lang.js?v=4"></script>
+  <script src="transition.js?v=16"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <style>
@@ -1400,6 +1400,18 @@
         }
       }
     }, 60000);
+
+    function forceDismissKeyboard() {
+      if (typeof dismissKeyboard === 'function') dismissKeyboard();
+    }
+    forceDismissKeyboard();
+    window.addEventListener('DOMContentLoaded', forceDismissKeyboard);
+    window.addEventListener('load', forceDismissKeyboard);
+    window.addEventListener('pageshow', forceDismissKeyboard);
+    setTimeout(forceDismissKeyboard, 50);
+    setTimeout(forceDismissKeyboard, 150);
+    setTimeout(forceDismissKeyboard, 300);
+    setTimeout(forceDismissKeyboard, 600);
 
     init();
   </script>

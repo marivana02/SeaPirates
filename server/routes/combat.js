@@ -5,6 +5,28 @@ const authMiddleware = require('../middleware/auth');
 const { getCurrentEvent } = require('./events');
 const { getCurrentWeekString, getLocalDateString } = require('../helpers/date');
 const { getWeeklyBossRewards } = require('../helpers/combat');
+const { calculateAllPlayerRanks } = require('../helpers/rank');
+const { getPvPRank } = require('../helpers/pvpRank');
+
+async function attachRanksToLeaderboard(rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return rows;
+  try {
+    const allRanks = await calculateAllPlayerRanks(pool);
+    const rankMap = new Map();
+    for (const r of allRanks) rankMap.set(r.id, r.rankBadge);
+    return rows.map(r => {
+      const pid = parseInt(r.player_id);
+      const pvpInfo = getPvPRank(parseInt(r.pvp_points) || 0);
+      return {
+        ...r,
+        rankBadge: rankMap.get(pid) || 13,
+        pvpRankBadge: pvpInfo ? pvpInfo.badge : null
+      };
+    });
+  } catch (e) {
+    return rows;
+  }
+}
 const { mapDbFightRowToFightState } = require('../helpers/combatRoute');
 const { FIGHT_TIMEOUT_MS } = require('./combat/constants');
 const { acquireAttackLock, releaseAttackLock } = require('./combat/locks');
@@ -120,6 +142,9 @@ router.post('/end', authMiddleware, async (req, res) => {
 router.post('/start', authMiddleware, async (req, res) => {
   const { mapLevel, npcName, isTower, towerId, isWeeklyBoss, isTiamat, isPvP } = req.body;
   const playerId = req.player.id;
+  const lockId = acquireAttackLock(playerId);
+  if (!lockId) return res.status(429).json({ error: 'Combat operation already in progress' });
+
   try {
     const existingRes = await pool.query('SELECT * FROM active_fights WHERE player_id = $1', [playerId]);
     if (existingRes.rows.length > 0) {
@@ -172,7 +197,15 @@ router.post('/start', authMiddleware, async (req, res) => {
       isTiamatFight = true;
       bossCurrentHp = initialBossHp !== undefined ? initialBossHp : targetNpc.hp;
       await pool.query(
-        `INSERT INTO tiamat_damage (player_id, username, ship_level, current_hp, max_hp) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (player_id) DO UPDATE SET current_hp = $4, max_hp = $5, last_active = CURRENT_TIMESTAMP`,
+        `INSERT INTO tiamat_damage (player_id, username, ship_level, damage_dealt, current_hp, max_hp, spawn_generation)
+         SELECT $1, $2, $3, 0, $4, $5, spawn_generation FROM tiamat WHERE id = 1
+         ON CONFLICT (player_id) DO UPDATE SET
+           damage_dealt = CASE WHEN tiamat_damage.spawn_generation = EXCLUDED.spawn_generation THEN tiamat_damage.damage_dealt ELSE 0 END,
+           current_hp = $4,
+           max_hp = $5,
+           ship_level = $3,
+           spawn_generation = EXCLUDED.spawn_generation,
+           last_active = CURRENT_TIMESTAMP`,
         [playerId, pInfo.display_name || pInfo.username, pInfo.ship_level, pInfo.hp, pInfo.max_hp]
       );
     }
@@ -209,6 +242,8 @@ router.post('/start', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
+  } finally {
+    releaseAttackLock(playerId, lockId);
   }
 });
 
@@ -308,7 +343,16 @@ router.post('/attack', authMiddleware, async (req, res) => {
       actualHpLost = result.actualHpLost;
     } else if (fight.isTiamat) {
       T('TIAMAT_PATH');
-      await txClient.query(`INSERT INTO tiamat_damage (player_id, username, ship_level, damage_dealt, current_hp, max_hp, spawn_generation) SELECT $1, $2, $3, $4, $5, $6, spawn_generation FROM tiamat WHERE id = 1 ON CONFLICT (player_id) DO UPDATE SET damage_dealt = tiamat_damage.damage_dealt + $4, current_hp = $5, max_hp = $6, ship_level = $3, spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1), last_active = CURRENT_TIMESTAMP`,
+      await txClient.query(
+        `INSERT INTO tiamat_damage (player_id, username, ship_level, damage_dealt, current_hp, max_hp, spawn_generation)
+         SELECT $1, $2, $3, $4, $5, $6, spawn_generation FROM tiamat WHERE id = 1
+         ON CONFLICT (player_id) DO UPDATE SET
+           damage_dealt = CASE WHEN tiamat_damage.spawn_generation = EXCLUDED.spawn_generation THEN tiamat_damage.damage_dealt + $4 ELSE $4 END,
+           current_hp = $5,
+           max_hp = $6,
+           ship_level = $3,
+           spawn_generation = EXCLUDED.spawn_generation,
+           last_active = CURRENT_TIMESTAMP`,
         [playerId, pDbInfo.display_name || pDbInfo.username, pDbInfo.ship_level, playerDamage, fight.playerHp, fight.playerMaxHp]);
       T('TIAMAT_INSERTED');
       const result = await deductTiamatBossHp(pool, playerDamage, parseInt(fight.npcMaxHp), txClient);
@@ -358,43 +402,18 @@ router.post('/attack', authMiddleware, async (req, res) => {
     }
     T('NPC_ALIVE');
 
-    if (fight.isAdmiral && npcDamage > 0) {
-      T('SEL_ADM_TARGET');
-      const sel = await selectRandomAdmiralTarget(pool, fight.mapLevel, npcDamage, playerId, txClient);
-      T('ADM_TARGET_SELECTED');
-      targetHitId = sel.targetHitId;
-      targetHitUsername = sel.targetHitUsername;
-      actualNpcDamage = sel.actualNpcDamage;
-      if (targetHitId === playerId) {
-        fight.playerHp -= npcDamage;
-        if (fight.playerHp < 0) fight.playerHp = 0;
-      } else if (targetHitId !== null && targetHitId > 0) {
-        actualNpcDamage = 0;
-        await txClient.query('UPDATE players SET hp = GREATEST(0, hp - $1) WHERE id = $2', [npcDamage, targetHitId]);
-        await txClient.query('UPDATE active_fights SET player_hp = GREATEST(0, player_hp - $1) WHERE player_id = $2', [npcDamage, targetHitId]);
-      } else {
-        actualNpcDamage = npcDamage;
-        fight.playerHp -= npcDamage;
-        if (fight.playerHp < 0) fight.playerHp = 0;
-      }
-    } else if (fight.isTiamat && npcDamage > 0) {
-      T('SEL_TIAMAT_TARGET');
-      const sel = await selectRandomTiamatTarget(pool, npcDamage, playerId, txClient);
-      T('TIAMAT_TARGET_SELECTED');
-      targetHitId = sel.targetHitId;
-      targetHitUsername = sel.targetHitUsername;
-      actualNpcDamage = sel.actualNpcDamage;
-      if (targetHitId === playerId) {
-        fight.playerHp -= npcDamage;
-        if (fight.playerHp < 0) fight.playerHp = 0;
-      } else if (targetHitId !== null && targetHitId > 0) {
-        actualNpcDamage = 0;
-        await txClient.query('UPDATE players SET hp = GREATEST(0, hp - $1) WHERE id = $2', [npcDamage, targetHitId]);
-        await txClient.query('UPDATE active_fights SET player_hp = GREATEST(0, player_hp - $1) WHERE player_id = $2', [npcDamage, targetHitId]);
-      } else {
-        actualNpcDamage = npcDamage;
-        fight.playerHp -= npcDamage;
-        if (fight.playerHp < 0) fight.playerHp = 0;
+    if (fight.isAdmiral || fight.isTiamat) {
+      // Amiral ve Tiamat kendi bağımsız 2.5sn atış döngüsünde (her atışta rastgele bir oyuncuya) saldırır.
+      // Oyuncunun /attack isteği sadece oyuncunun kendi top atışını işler; güncel oyuncu canını DB'den senkronize et.
+      fight.playerHp = Math.max(0, parseInt(pDbInfo.hp));
+      actualNpcDamage = 0;
+      npcDamage = 0;
+      targetHitId = null;
+      targetHitUsername = null;
+      if (fight.isAdmiral) {
+        await txClient.query('UPDATE admiral_damage SET current_hp = $1, last_active = CURRENT_TIMESTAMP WHERE map_level = $2 AND player_id = $3', [fight.playerHp, fight.mapLevel, playerId]);
+      } else if (fight.isTiamat) {
+        await txClient.query('UPDATE tiamat_damage SET current_hp = $1, last_active = CURRENT_TIMESTAMP WHERE player_id = $2', [fight.playerHp, playerId]);
       }
     } else {
       fight.playerHp -= npcDamage;
@@ -432,27 +451,40 @@ router.post('/attack', authMiddleware, async (req, res) => {
     txClient = null;
     T('TXN_COMMIT');
 
-    // Tiamat/Admiral → broadcast güncel HP'yi tüm client'lara
-    if (actualHpLost > 0) {
+    // Tiamat/Admiral → broadcast güncel HP'yi ve canlı atış bilgisini tüm client'lara
+    if (actualHpLost > 0 || fight.isAdmiral || fight.isTiamat) {
       try {
+        const lastAttack = {
+          attackerId: playerId,
+          attackerName: pDbInfo.display_name || pDbInfo.username,
+          damage: actualHpLost,
+          ammoId: ammoId || 1,
+          useBarut: !!(useBarut && pd.actualCannonsFired > 0),
+          targetHitId: targetHitId,
+          targetHitName: targetHitUsername,
+          bossDamage: npcDamage
+        };
         if (fight.isAdmiral) {
           const lbRes = await pool.query(
-            `SELECT a.player_id, a.username, a.ship_level, a.damage_dealt, a.current_hp, a.max_hp, p.active_design
+            `SELECT a.player_id, a.username, a.ship_level, a.damage_dealt, a.current_hp, a.max_hp, p.active_design, p.visual_ship_level, p.pvp_points
              FROM admiral_damage a
              JOIN players p ON p.id = a.player_id
              WHERE a.map_level = $1 AND a.player_id > 0
              ORDER BY a.damage_dealt DESC LIMIT 30`,
             [fight.mapLevel]
           );
-          broadcastBossHp(fight.mapLevel, { bossHp: fight.npcHp, bossMaxHp: fight.npcMaxHp, leaderboard: lbRes.rows });
+          const lbWithRanks = await attachRanksToLeaderboard(lbRes.rows);
+          broadcastBossHp(fight.mapLevel, { bossHp: fight.npcHp, bossMaxHp: fight.npcMaxHp, leaderboard: lbWithRanks, lastAttack });
         } else if (fight.isTiamat) {
           const lbRes = await pool.query(
-            `SELECT player_id, username, ship_level, damage_dealt, current_hp, max_hp
-             FROM tiamat_damage
-             WHERE player_id > 0 AND spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1)
-             ORDER BY damage_dealt DESC LIMIT 30`
+            `SELECT td.player_id, td.username, td.ship_level, td.damage_dealt, td.current_hp, td.max_hp, p.active_design, p.visual_ship_level, p.pvp_points
+             FROM tiamat_damage td
+             LEFT JOIN players p ON p.id = td.player_id
+             WHERE td.player_id > 0 AND td.spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1)
+             ORDER BY td.damage_dealt DESC LIMIT 30`
           );
-          broadcastBossHp(0, { bossHp: fight.npcHp, bossMaxHp: fight.npcMaxHp, leaderboard: lbRes.rows });
+          const lbWithRanks = await attachRanksToLeaderboard(lbRes.rows);
+          broadcastBossHp(0, { bossHp: fight.npcHp, bossMaxHp: fight.npcMaxHp, leaderboard: lbWithRanks, lastAttack });
         }
       } catch (e) {
         console.error('Broadcast error:', e.message);
@@ -464,7 +496,8 @@ router.post('/attack', authMiddleware, async (req, res) => {
       elpGained: gainedElp, weeklyBossDamageDealt: fight.weeklyBossDamageDealt || 0,
       consumed: { ammo: pd.actualCannonsFired, barut: (useBarut && pd.actualCannonsFired > 0) ? 1 : 0, zirh: useZirh ? 1 : 0 },
       opponentConsumed: { barut: 0, zirh: 0, ammoId: null },
-      targetHit: targetHitUsername, isAdmiral: fight.isAdmiral, isTiamat: fight.isTiamat
+      targetHit: targetHitUsername, targetHitId: targetHitId, bossDamageToTarget: npcDamage,
+      isAdmiral: fight.isAdmiral, isTiamat: fight.isTiamat
     });
   } catch (err) {
     if (txClient) {
@@ -487,10 +520,11 @@ router.get('/admiral-status', authMiddleware, async (req, res) => {
     const bcRes = await pool.query('SELECT boss_current_hp, boss_max_hp, is_spawned FROM npc3_kill_counter WHERE map_level = $1', [mapLevel]);
     if (bcRes.rows.length === 0 || !bcRes.rows[0].is_spawned || bcRes.rows[0].boss_current_hp === null || parseInt(bcRes.rows[0].boss_current_hp) <= 0) return res.json({ spawned: false });
     const dmgRes = await pool.query(
-      `SELECT a.player_id, a.username, a.ship_level, a.damage_dealt, a.current_hp, a.max_hp, p.active_design, p.visual_ship_level FROM admiral_damage a LEFT JOIN players p ON p.id = a.player_id WHERE a.map_level = $1 ORDER BY a.damage_dealt DESC`,
+      `SELECT a.player_id, a.username, a.ship_level, a.damage_dealt, a.current_hp, a.max_hp, p.active_design, p.visual_ship_level, p.pvp_points FROM admiral_damage a LEFT JOIN players p ON p.id = a.player_id WHERE a.map_level = $1 ORDER BY a.damage_dealt DESC`,
       [mapLevel]
     );
-    res.json({ spawned: true, bossHp: parseInt(bcRes.rows[0].boss_current_hp), bossMaxHp: parseInt(bcRes.rows[0].boss_max_hp), leaderboard: dmgRes.rows });
+    const lbWithRanks = await attachRanksToLeaderboard(dmgRes.rows);
+    res.json({ spawned: true, bossHp: parseInt(bcRes.rows[0].boss_current_hp), bossMaxHp: parseInt(bcRes.rows[0].boss_max_hp), leaderboard: lbWithRanks });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -504,8 +538,15 @@ router.get('/tiamat-status', authMiddleware, async (req, res) => {
 
     const t = tRes.rows[0];
     if (t.current_hp !== null && t.current_hp > 0) {
-      const dmgRes = await pool.query('SELECT player_id, username, ship_level, damage_dealt, current_hp, max_hp FROM tiamat_damage WHERE spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1) ORDER BY damage_dealt DESC');
-      return res.json({ spawned: true, bossHp: parseInt(t.current_hp), bossMaxHp: parseInt(t.hp), leaderboard: dmgRes.rows });
+      const dmgRes = await pool.query(
+        `SELECT td.player_id, td.username, td.ship_level, td.damage_dealt, td.current_hp, td.max_hp, p.active_design, p.visual_ship_level, p.pvp_points
+         FROM tiamat_damage td
+         LEFT JOIN players p ON p.id = td.player_id
+         WHERE td.spawn_generation = (SELECT spawn_generation FROM tiamat WHERE id = 1)
+         ORDER BY td.damage_dealt DESC`
+      );
+      const lbWithRanks = await attachRanksToLeaderboard(dmgRes.rows);
+      return res.json({ spawned: true, bossHp: parseInt(t.current_hp), bossMaxHp: parseInt(t.hp), leaderboard: lbWithRanks });
     }
 
     // Dead or not spawned — check respawn timer or manual_spawn flag
