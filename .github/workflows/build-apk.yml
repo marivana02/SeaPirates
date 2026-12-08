@@ -182,40 +182,7 @@ jobs:
           # 2. AndroidManifest.xml: cleartext + resizeableActivity + tum ekranlar + opsiyonel donanim ozellikleri
           MANIFEST=$(find frontend/android -name "AndroidManifest.xml" -path "*/main/*" | head -1)
           if [ -z "$MANIFEST" ]; then echo "AndroidManifest.xml not found"; exit 1; fi
-          if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
-            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$MANIFEST"
-          fi
-          if ! grep -q 'resizeableActivity' "$MANIFEST"; then
-            sed -i 's|<application|<application android:resizeableActivity="true"|' "$MANIFEST"
-          fi
-          node -e '
-            const fs = require("fs");
-            const p = process.argv[1];
-            let xml = fs.readFileSync(p, "utf8");
-            const compatBlock = `
-    <!-- Universal device compatibility (Xiaomi/Redmi/Poco/Tablets) -->
-    <supports-screens
-        android:smallScreens="true"
-        android:normalScreens="true"
-        android:largeScreens="true"
-        android:xlargeScreens="true"
-        android:anyDensity="true" />
-    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.location" android:required="false" />
-    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
-    <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <uses-feature android:name="android.hardware.wifi" android:required="false" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
-    <uses-feature android:name="android.hardware.nfc" android:required="false" />
-`;
-            if (!xml.includes("supports-screens")) {
-              xml = xml.replace("</manifest>", compatBlock + "</manifest>");
-              fs.writeFileSync(p, xml, "utf8");
-            }
-          ' "$MANIFEST"
+          node frontend/scripts/patch-manifest.js "$MANIFEST"
           echo "=== Patched AndroidManifest.xml ==="
           cat "$MANIFEST"
 
