@@ -169,12 +169,12 @@ jobs:
 
       - name: Maximize device compatibility (SDK, Manifest features & screens)
         run: |
-          # 1. variables.gradle: minSdk=24 (Android 7.0+), compileSdk=36, targetSdk=35 (Play Store stabil hedef)
+          # 1. variables.gradle: minSdk=24 (Android 7.0+), compileSdk=36, targetSdk=36 (Google Play 2026 zorunlu hedefi)
           VG="frontend/android/variables.gradle"
           if [ -f "$VG" ]; then
             sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' "$VG"
             sed -i 's/compileSdkVersion = [0-9]*/compileSdkVersion = 36/' "$VG"
-            sed -i 's/targetSdkVersion = [0-9]*/targetSdkVersion = 35/' "$VG"
+            sed -i 's/targetSdkVersion = [0-9]*/targetSdkVersion = 36/' "$VG"
             echo "=== variables.gradle ==="
             cat "$VG"
           fi
