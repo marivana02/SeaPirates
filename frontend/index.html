@@ -134,16 +134,9 @@ window.t = window.t || function(key, vars) {
         if (window.Keyboard && typeof window.Keyboard.hide === 'function') {
           try { window.Keyboard.hide(); } catch (e) {}
         }
-        // Aktif input'u inputmode="none" + readonly + (gerekirse) disabled yaparak Android WebView IME'yi kesin kapat
+        // Input odağını temizle (diğer sekmedeki inputları asla kilitleme!)
         document.querySelectorAll('input, textarea, select').forEach(function(el) {
-          try {
-            if (hardLockInputs && el.type !== 'checkbox' && el.type !== 'radio') {
-              el.setAttribute('inputmode', 'none');
-              el.setAttribute('readonly', 'readonly');
-              el.disabled = true;
-            }
-            el.blur();
-          } catch(e) {}
+          try { el.blur(); } catch(e) {}
         });
         if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
           try { document.activeElement.blur(); } catch(e) {}
@@ -169,7 +162,7 @@ window.goTo = window.goTo || function(url) { if (url && url !== '#') { if (typeo
 window.showAlert = window.showAlert || function(msg) { alert(msg); };
   </script>
   <script src="js/lang.js?v=4"></script>
-  <script src="transition.js?v=16"></script>
+  <script src="transition.js?v=19"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
@@ -561,7 +554,7 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
       });
       // Form dışı boş alana dokunulunca da klavyeyi kapat
       document.addEventListener('touchstart', function(e) {
-        if (!e.target.closest('input, textarea, select, button, label, a')) {
+        if (!e.target.closest('.field, input, textarea, select, button, label, a')) {
           dismissKeyboard(false);
         }
       }, { passive: true });
@@ -722,6 +715,8 @@ window.showAlert = window.showAlert || function(msg) { alert(msg); };
         document.getElementById('tab-'+id).classList.toggle('active', id===t);
         document.getElementById('panel-'+id).classList.toggle('active', id===t);
       });
+      unlockFormInputs('#panel-login');
+      unlockFormInputs('#panel-register');
       document.querySelectorAll('.pw-mask').forEach(el=>{el.value='';});
       clearErrs();
     }

@@ -24,6 +24,7 @@ const adminRoutes = require('./routes/admin');
 const vipRoutes = require('./routes/vip');
 const starterRoutes = require('./routes/starter');
 const clientLogRoutes = require('./routes/clientLog');
+const chatRoutes = require('./routes/chat');
 const pool = require('./config/db');
 const { initSocketIO } = require('./helpers/socket');
 const { startBotTicks } = require('./bots/botAdmirals');
@@ -62,10 +63,29 @@ app.use(helmet({
   originAgentCluster: false,
   strictTransportSecurity: false,
 }));
+const BASE_CORS_ORIGINS = [
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'https://www.seapirates.site',
+  'https://seapirates.site'
+];
+const envCorsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()).filter(Boolean)
+  : [];
+const allowedCorsOrigins = Array.from(new Set([...BASE_CORS_ORIGINS, ...envCorsOrigins]));
+
 app.use(cors({
-  origin: process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : true,
+  origin: (origin, callback) => {
+    // Mobil WebView / native isteklerde origin boş olabilir veya izinli listede olmalı
+    if (!origin || allowedCorsOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Device-Id'],
   credentials: true
 }));
 
@@ -126,6 +146,7 @@ app.use('/api/notifications', standardRateLimiter, notificationRoutes);
 app.use('/api/admin', standardRateLimiter, adminRoutes);
 app.use('/api/vip', standardRateLimiter, vipRoutes);
 app.use('/api/starter', standardRateLimiter, starterRoutes);
+app.use('/api/chat', standardRateLimiter, chatRoutes);
 app.use('/api/client', clientLogRoutes);
 
 // Combat routes - lightweight rate limiter (frequent but capped)
@@ -151,6 +172,19 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
     await pool.query('ALTER TABLE players ADD COLUMN IF NOT EXISTS last_inactive_reminder TIMESTAMP');
     await pool.query('ALTER TABLE players ADD COLUMN IF NOT EXISTS auto_farm_date DATE');
     await pool.query('ALTER TABLE players ADD COLUMN IF NOT EXISTS auto_farm_used_sec INTEGER NOT NULL DEFAULT 0');
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        id SERIAL PRIMARY KEY,
+        channel VARCHAR(24) NOT NULL DEFAULT 'global',
+        player_id INTEGER NOT NULL,
+        username VARCHAR(64) NOT NULL,
+        is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+        rank_badge INTEGER DEFAULT 13,
+        message VARCHAR(260) NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW()
+      )
+    `);
+    await pool.query('CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_id ON chat_messages (channel, id DESC)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_players_banned_devices ON players USING GIN (banned_devices)');
     const npcGoldUpdates = [
       [1, 1, 450], [1, 2, 950], [1, 3, 1900],

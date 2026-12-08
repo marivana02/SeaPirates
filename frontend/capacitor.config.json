@@ -2,7 +2,11 @@
   "appId": "com.seapirates.game",
   "appName": "SeaPirates",
   "webDir": "www",
-  "androidScheme": "https",
+  "server": {
+    "url": "https://www.seapirates.site",
+    "androidScheme": "https",
+    "cleartext": false
+  },
   "plugins": {
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "alert"]

@@ -21,11 +21,6 @@
       }
       document.querySelectorAll('input, textarea, select').forEach(function (el) {
         try {
-          if (forceImeReset && el.type !== 'checkbox' && el.type !== 'radio') {
-            el.setAttribute('inputmode', 'none');
-            el.setAttribute('readonly', 'readonly');
-            el.disabled = true;
-          }
           el.blur();
         } catch (e) {}
       });
@@ -514,6 +509,30 @@
   document.body.appendChild(s);
 })();
 
+
+  /* ─── Kış Konsepti (Kar Yağışı) & Seafight Canlı Chat otomatik yükleyici ─── */
+  (function () {
+    function injectGlobalScripts() {
+      var p = (window.location.pathname || '').toLowerCase();
+      if (!/\/admin\.html$/.test(p) && !document.querySelector('script[src*="effects/snow.js"]')) {
+        var snowS = document.createElement('script');
+        snowS.src = 'effects/snow.js?v=2';
+        snowS.async = true;
+        (document.body || document.head).appendChild(snowS);
+      }
+      if (/\/(map|fight|fight-pvp)\.html$/.test(p) && !document.querySelector('script[src*="js/chat.js"]')) {
+        var chatS = document.createElement('script');
+        chatS.src = 'js/chat.js?v=2';
+        chatS.async = true;
+        (document.body || document.head).appendChild(chatS);
+      }
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', injectGlobalScripts);
+    } else {
+      injectGlobalScripts();
+    }
+  })();
 
   var _isLoginPage = /(^|\/)(index\.html)?$/i.test(window.location.pathname || '');
   function onPageEnterDismissKeyboard() {
