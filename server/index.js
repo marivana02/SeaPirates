@@ -1,3 +1,5 @@
+const os = require('os');
+try { os.setPriority(0, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch (_) {}
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -25,6 +27,21 @@ const vipRoutes = require('./routes/vip');
 const starterRoutes = require('./routes/starter');
 const clientLogRoutes = require('./routes/clientLog');
 const chatRoutes = require('./routes/chat');
+const winterRoutes = require('./routes/winterEvent');
+const guildRoutes = require('./routes/guild');
+const logbookRoutes = require('./routes/logbook');
+const sunMapRoutes = require('./routes/sunMap');
+const mojoRoutes = require('./routes/mojo');
+const bonusMapRoutes = require('./routes/bonusMap');
+const billingRoutes = require('./routes/billing');
+const { ensureWinterSchema, startWinterAdmiralLoop } = require('./helpers/winterEvent');
+const { ensureCalypsoSchema, startCalypsoAdmiralLoop } = require('./helpers/calypsoEvent');
+const { ensureGuildSchema } = require('./helpers/guild');
+const { ensureLogbookSchema } = require('./helpers/logbook');
+const { ensureDecksSchema } = require('./helpers/decks');
+const { ensureSunMapSchema, isSunMapEnabled } = require('./helpers/sunMap');
+const { ensureMojoSchema, isMojoBonusEnabled } = require('./helpers/mojo');
+const { ensureBillingSchema } = require('./helpers/googlePlayBilling');
 const pool = require('./config/db');
 const { initSocketIO } = require('./helpers/socket');
 const { startBotTicks } = require('./bots/botAdmirals');
@@ -101,9 +118,14 @@ app.use('/api', (req, res, next) => {
 });
 app.use(express.json({ limit: '1mb' }));
 
-// Güvenlik: frontend altındaki build/Android/gizli dosyaların statik sunulmasını engelle
-app.use((req, res, next) => {
-  const p = decodeURIComponent(req.path || '').toLowerCase();
+// Güvenlik: frontend altındaki build/Android/gizli dosyaların ve KAPALI özellik sayfalarının sunulmasını engelle
+app.use(async (req, res, next) => {
+  let p = '';
+  try {
+    p = decodeURIComponent(req.path || '').toLowerCase();
+  } catch (_) {
+    return res.status(400).end();
+  }
   if (
     /^\/(android|native|node_modules|scripts|www)(\/|$)/.test(p) ||
     /^\/(package(-lock)?\.json|capacitor\.config\.json|google-services\.json)$/.test(p) ||
@@ -111,6 +133,19 @@ app.use((req, res, next) => {
     /\.(jks|keystore|gradle|env|pem|key|sql|bak|apk|aab|log)$/i.test(p)
   ) {
     return res.status(404).end();
+  }
+  // Kapalı özelliklerin HTML/JS dosyalarına doğrudan URL veya DevTools ile erişimi engelle
+  if (p === '/mojo.html' || p === '/bonus-map.html' || p === '/js/bonus-map.js') {
+    const on = await isMojoBonusEnabled(pool).catch(() => false);
+    if (!on) {
+      return p.endsWith('.html') ? res.redirect(302, '/home.html') : res.status(404).end();
+    }
+  }
+  if (p === '/sun-map.html' || p === '/js/sun-map.js') {
+    const on = await isSunMapEnabled(pool).catch(() => false);
+    if (!on) {
+      return p.endsWith('.html') ? res.redirect(302, '/map.html') : res.status(404).end();
+    }
   }
   next();
 });
@@ -147,11 +182,18 @@ app.use('/api/admin', standardRateLimiter, adminRoutes);
 app.use('/api/vip', standardRateLimiter, vipRoutes);
 app.use('/api/starter', standardRateLimiter, starterRoutes);
 app.use('/api/chat', standardRateLimiter, chatRoutes);
+app.use('/api/winter', standardRateLimiter, winterRoutes);
+app.use('/api/guild', standardRateLimiter, guildRoutes);
+app.use('/api/logbook', standardRateLimiter, logbookRoutes);
+app.use('/api/sun-map', standardRateLimiter, sunMapRoutes);
+app.use('/api/mojo', standardRateLimiter, mojoRoutes);
+app.use('/api/billing', standardRateLimiter, billingRoutes);
 app.use('/api/client', clientLogRoutes);
 
 // Combat routes - lightweight rate limiter (frequent but capped)
 const combatLimiter = createApiRateLimiter(120, 60000, 'combat'); // 120 req/min
 app.use('/api/combat', combatLimiter, combatRoutes);
+app.use('/api/bonus-map', createApiRateLimiter(240, 60000, 'bonus_map'), bonusMapRoutes);
 
 // Global error handler (must be last)
 app.use(errorHandler);
@@ -186,6 +228,14 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
     `);
     await pool.query('CREATE INDEX IF NOT EXISTS idx_chat_messages_channel_id ON chat_messages (channel, id DESC)');
     await pool.query('CREATE INDEX IF NOT EXISTS idx_players_banned_devices ON players USING GIN (banned_devices)');
+    await ensureWinterSchema(pool);
+    await ensureCalypsoSchema(pool);
+    await ensureGuildSchema(pool);
+    await ensureLogbookSchema(pool);
+    await ensureDecksSchema(pool);
+    await ensureSunMapSchema(pool);
+    await ensureMojoSchema(pool);
+    await ensureBillingSchema(pool);
     const npcGoldUpdates = [
       [1, 1, 450], [1, 2, 950], [1, 3, 1900],
       [2, 1, 950], [2, 2, 1900], [2, 3, 3800],
@@ -216,6 +266,8 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
     backgroundStarted = true;
     startBotTicks();
     startTiamatBotTicks();
+    startWinterAdmiralLoop(pool);
+    startCalypsoAdmiralLoop(pool);
 
     // Her saat başı uzun süre girmeyen oyunculara bildirim (günde 1 kez)
     setInterval(async () => {
@@ -244,6 +296,9 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
   const enableHttp = process.env.DISABLE_HTTP !== 'true';
   if (enableHttp) {
     const httpServer = http.createServer(app);
+    httpServer.keepAliveTimeout = 65000;
+    httpServer.headersTimeout = 66000;
+    httpServer.on('connection', (sock) => { try { sock.setNoDelay(true); } catch (_) {} });
     initSocketIO(httpServer);
     httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`HTTP sunucu ${PORT} portunda çalışıyor`);
@@ -254,13 +309,19 @@ const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
     console.log('HTTP sunucu devre dışı (DISABLE_HTTP=true)');
   }
 
-  // HTTPS sunucu (tarayıcı için) — sertifika varsa çalışır
+  // HTTPS sunucu (tarayıcı & Cloudflare Origin için) — sertifika varsa çalışır
   if (await ensureCert(certDir)) {
     const httpsOpts = {
       key: fs.readFileSync(path.join(certDir, 'key.pem')),
-      cert: fs.readFileSync(path.join(certDir, 'cert.pem'))
+      cert: fs.readFileSync(path.join(certDir, 'cert.pem')),
+      minVersion: 'TLSv1.2',
+      handshakeTimeout: 15000
     };
     const httpsServer = https.createServer(httpsOpts, app);
+    // Cloudflare Edge PoP bağlantı havuzuyla uyumlu keep-alive (Error 525 önleme) + düşük ping için TCP_NODELAY
+    httpsServer.keepAliveTimeout = 65000;
+    httpsServer.headersTimeout = 66000;
+    httpsServer.on('connection', (sock) => { try { sock.setNoDelay(true); } catch (_) {} });
     initSocketIO(httpsServer);
     httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
       console.log(`HTTPS sunucu ${HTTPS_PORT} portunda çalışıyor`);

@@ -1359,16 +1359,19 @@
     if (starterClose) starterClose.addEventListener('click', () => modalGizle('starter-modal-home'));
     if (starterModal) starterModal.addEventListener('click', (e) => { if (e.target === starterModal) modalGizle('starter-modal-home'); });
 
-    // SATIN AL BUTONLARI (placeholder - -deme entegrasyonu sonra)
+    // SATIN AL BUTONLARI — Google Play Billing v8 + Sunucu Doğrulama
     document.querySelectorAll('#vip-modal-home .magaza-card-btn').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const plan = btn.dataset.plan;
-        const type = btn.dataset.type;
-        const sym = vipCurrencies?.symbols[currentCurrency] || '?';
-        const price = vipPrices?.[plan]?.[currentCurrency] || '?';
-        alert(t('payment_coming_soon', { type: type === 'vip' ? t('vip_pack') : t('starter_pack'), plan }));
+        const plan = String(btn.dataset.plan || '');
+        const productId = plan === '7' ? 'vip_7day' : (plan === '30' ? 'vip_30day' : 'vip_90day');
+        if (window.SeaPiratesPay) {
+          window.SeaPiratesPay.buy(productId, () => {
+            modalGizle('vip-modal-home');
+            window.location.reload();
+          });
+        }
       });
     });
 
@@ -1385,8 +1388,17 @@
       btn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        const packId = this.dataset.pack;
-        alert(t('payment_coming_soon', { type: t('starter_pack'), plan: packId }));
+        const packId = String(this.dataset.pack || '');
+        const productId = 'starter_' + packId;
+        if (window.SeaPiratesPay) {
+          window.SeaPiratesPay.buy(productId, (data) => {
+            const goldEl = document.getElementById('p-gold');
+            const pearlEl = document.getElementById('p-pearl');
+            if (goldEl && data && data.gold != null) goldEl.textContent = fmt(data.gold);
+            if (pearlEl && data && data.pearl != null) pearlEl.textContent = fmt(data.pearl);
+            modalGizle('starter-modal-home');
+          });
+        }
       });
     });
 
@@ -1420,6 +1432,7 @@
 
     init();
   </script>
+  <script src="js/billing.js?v=1"></script>
 </body>
 
 </html>

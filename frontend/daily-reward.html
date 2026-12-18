@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes,viewport-fit=cover"/>
   <title>SeaPirates — Daily Login Reward</title>
   <link rel="stylesheet" href="fonts.css?v=1">
-  <link rel="stylesheet" href="style.css">
-  <script src="js/lang.js?v=4"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="js/lang.js?v=31"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="transition.js?v=19"></script>
+  <script src="transition.js?v=35"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
@@ -538,36 +538,36 @@
   ];
 
   const D_VIP = [
-    { d:1,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'8,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'400'}}] },
+    { d:1,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'8,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'200'}}] },
     { d:2,  parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'4,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'200'}}] },
-    { d:3,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'12,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'600'}}] },
-    { d:4,  parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'8,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'400'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'120'}}] },
-    { d:5,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'20,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'800'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'200'}}] },
-    { d:6,  parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'12,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'800'}}] },
-    { d:7,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'32,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'1,000'}}] },
+    { d:3,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'12,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'500'}}] },
+    { d:4,  parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'8,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'250'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'120'}}] },
+    { d:5,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'20,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'650'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'200'}}] },
+    { d:6,  parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'12,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'400'}}] },
+    { d:7,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'32,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'800'}}] },
     { d:8,  parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'16,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'300'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'200'}}] },
-    { d:9,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'40,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'1,200'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'400'}}] },
-    { d:10, parts:[{img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'1,400'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'320'}}] },
-    { d:11, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'48,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'1,600'}}] },
+    { d:9,  parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'40,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'600'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'400'}}] },
+    { d:10, parts:[{img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'1,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'320'}}] },
+    { d:11, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'48,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'800'}}] },
     { d:12, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'24,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'400'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'200'}}] },
     { d:13, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'60,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'600'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'320'}}] },
-    { d:14, parts:[{img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'1,600'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'2,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'400'}}] },
+    { d:14, parts:[{img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'1,200'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'1,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'800'}}] },
     { d:15, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'80,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'800'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'480'}}] },
-    { d:16, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'32,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'2,400'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'400'}}] },
+    { d:16, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'32,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'1,200'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'400'}}] },
     { d:17, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'100,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,000'}}] },
-    { d:18, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'40,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'2,800'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'600'}}] },
-    { d:19, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'120,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'2,400'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'600'}}] },
-    { d:20, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'48,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'4,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'800'}}] },
-    { d:21, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'140,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'3,200'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'800'}}] },
-    { d:22, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'60,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'4,800'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,000'}}] },
-    { d:23, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'160,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'4,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,000'}}] },
-    { d:24, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'72,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'6,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,200'}}] },
-    { d:25, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'200,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'4,800'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,200'}}] },
-    { d:26, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'80,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'8,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,600'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'800'}}] },
-    { d:27, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'240,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'6,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,000'}}] },
-    { d:28, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'100,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'10,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'2,000'}}] },
-    { d:29, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'320,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'8,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,600'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,200'}}] },
-    { d:30, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'400,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'20,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'12,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'4,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'2,000'}}] }
+    { d:18, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'40,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'1,400'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'600'}}] },
+    { d:19, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'120,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'1,600'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,200'}}] },
+    { d:20, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'48,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'2,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'800'}}] },
+    { d:21, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'140,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'2,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,400'}}] },
+    { d:22, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'60,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'2,400'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,000'}}] },
+    { d:23, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'160,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'2,500'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,600'}}] },
+    { d:24, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'72,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'3,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,200'}}] },
+    { d:25, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'200,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'3,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'1,800'}}] },
+    { d:26, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'80,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'4,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'2,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'800'}}] },
+    { d:27, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'240,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'3,500'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,000'}}] },
+    { d:28, parts:[{img:ICONS.oyuk, lk:'item_hollow_amount', lp:{val:'100,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'5,000'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'2,000'}}] },
+    { d:29, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'320,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'4,500'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'2,500'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'1,200'}}] },
+    { d:30, parts:[{img:ICONS.gold, lk:'item_gold_amount', lp:{val:'400,000'}}, {img:ICONS.pearl, lk:'item_pearl_amount', lp:{val:'10,000'}}, {img:ICONS.patlayan, lk:'item_explosive_amount', lp:{val:'6,500'}}, {img:ICONS.barut, lk:'item_gunpowder_amount', lp:{val:'4,000'}}, {img:ICONS.zirh, lk:'item_armor_amount', lp:{val:'2,000'}}] }
   ];
 
   let today = 1;
@@ -776,16 +776,19 @@
 
   document.getElementById('vip-box').addEventListener('click', openVipModal);
 
-  document.querySelectorAll('#vip-modal-daily .magaza-card-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const plan = btn.dataset.plan;
-      const type = btn.dataset.type;
-      const sym = vipCurrencies?.symbols[currentCurrency] || '₺';
-      const price = vipPrices?.[plan]?.[currentCurrency] || '?';
-      alert(t('payment_coming_soon', { type: type === 'vip' ? t('vip_pack') : t('starter_pack'), plan }));
-    });
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('#vip-modal-daily .magaza-card-btn') : null;
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const plan = String(btn.dataset.plan || '');
+    const productId = plan === '7' ? 'vip_7day' : (plan === '30' ? 'vip_30day' : 'vip_90day');
+    if (window.SeaPiratesPay) {
+      window.SeaPiratesPay.buy(productId, () => {
+        document.getElementById('vip-modal-daily').style.display = 'none';
+        window.location.reload();
+      });
+    }
   });
 </script>
 
@@ -829,7 +832,9 @@
     </div>
     <div class="magaza-perks">
       <div class="magaza-perks-title" data-i18n="vip_pack">VIP PRIVILEGES</div>
-      <div class="magaza-perk" data-i18n="vip_perk_repair">×2 Onarım Hızı — Savaşta gemini 2 kat hızlı onarırsın</div>
+      <div class="magaza-perk" data-i18n="vip_perk_autofarm">×2 Oto Farm Süresi — Günlük 2 saat Oto Farm hakkı (normal: 1 saat)</div>
+      <div class="magaza-perk vip-perk-mojo" data-i18n="vip_perk_bonus_auto" style="display:none;">Sınırsız Oto-Pilot — Bonus Haritalar ve Işık Tılsımı'nda sınırsız oto savaş (normal: her biri 60 dk/gün)</div>
+      <div class="magaza-perk" data-i18n="vip_perk_repair">+%40 Onarım Hızı — Gemini %40 daha hızlı onarırsın</div>
       <div class="magaza-perk" data-i18n="vip_perk_daily">VIP Günlük Ödüller — 30 günlük özel premium ödül takvimi</div>
       <div class="magaza-perk" data-i18n="vip_perk_level">VIP Seviye Ödülleri — Her seviye atlayışında kat kat fazla ödül</div>
       <div class="magaza-perk" data-i18n="vip_perk_quest">2. Görev Yuvası — Aynı anda 2 görev alabilirsin</div>
@@ -838,5 +843,6 @@
     </div>
   </div>
 </div>
+<script src="js/billing.js?v=1"></script>
 </body>
 </html>

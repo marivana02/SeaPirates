@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=5.0,user-scalable=yes,viewport-fit=cover"/>
   <title>SeaPirates — Level Bonus</title>
   <link rel="stylesheet" href="fonts.css?v=1">
-  <link rel="stylesheet" href="style.css">
-  <script src="js/lang.js?v=4"></script>
+  <link rel="stylesheet" href="style.css?v=5">
+  <script src="js/lang.js?v=31"></script>
   <script src="js/api.js?v=4"></script>
   <script src="js/logger.js"></script>
   <script src="js/auth.js?v=2"></script>
-  <script src="transition.js?v=19"></script>
+  <script src="transition.js?v=35"></script>
   <style>
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 
@@ -1021,16 +1021,19 @@
 
   document.getElementById('vip-box').addEventListener('click', openVipModal);
 
-  document.querySelectorAll('#vip-modal-level .magaza-card-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const plan = btn.dataset.plan;
-      const type = btn.dataset.type;
-      const sym = vipCurrencies?.symbols[currentCurrency] || '₺';
-      const price = vipPrices?.[plan]?.[currentCurrency] || '?';
-      alert(t('payment_coming_soon', { type: type === 'vip' ? t('vip_pack') : t('starter_pack'), plan }));
-    });
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('#vip-modal-level .magaza-card-btn') : null;
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const plan = String(btn.dataset.plan || '');
+    const productId = plan === '7' ? 'vip_7day' : (plan === '30' ? 'vip_30day' : 'vip_90day');
+    if (window.SeaPiratesPay) {
+      window.SeaPiratesPay.buy(productId, () => {
+        document.getElementById('vip-modal-level').style.display = 'none';
+        window.location.reload();
+      });
+    }
   });
 </script>
 
@@ -1074,7 +1077,9 @@
     </div>
     <div class="magaza-perks">
       <div class="magaza-perks-title" data-i18n="vip_pack">VIP PRIVILEGES</div>
-      <div class="magaza-perk" data-i18n="vip_perk_repair">×2 Onarım Hızı — Savaşta gemini 2 kat hızlı onarırsın</div>
+      <div class="magaza-perk" data-i18n="vip_perk_autofarm">×2 Oto Farm Süresi — Günlük 2 saat Oto Farm hakkı (normal: 1 saat)</div>
+      <div class="magaza-perk vip-perk-mojo" data-i18n="vip_perk_bonus_auto" style="display:none;">Sınırsız Oto-Pilot — Bonus Haritalar ve Işık Tılsımı'nda sınırsız oto savaş (normal: her biri 60 dk/gün)</div>
+      <div class="magaza-perk" data-i18n="vip_perk_repair">+%40 Onarım Hızı — Gemini %40 daha hızlı onarırsın</div>
       <div class="magaza-perk" data-i18n="vip_perk_daily">VIP Günlük Ödüller — 30 günlük özel premium ödül takvimi</div>
       <div class="magaza-perk" data-i18n="vip_perk_level">VIP Seviye Ödülleri — Her seviye atlayışında kat kat fazla ödül</div>
       <div class="magaza-perk" data-i18n="vip_perk_quest">2. Görev Yuvası — Aynı anda 2 görev alabilirsin</div>
@@ -1083,5 +1088,6 @@
     </div>
   </div>
 </div>
+<script src="js/billing.js?v=1"></script>
 </body>
 </html>
