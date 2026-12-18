@@ -91,13 +91,6 @@ jobs:
           else
             echo "No release-signing.gradle to save"
           fi
-          # keystore'u kaydet (rm -rf android silmeden önce)
-          if [ -f "android/app/keystore.jks" ]; then
-            cp android/app/keystore.jks /tmp/keystore.jks
-            echo "Saved keystore.jks"
-          else
-            echo "No keystore.jks to save"
-          fi
           rm -rf android
           npx cap add android
           # google-services.json'u geri yükle
@@ -110,12 +103,6 @@ jobs:
           if [ -f "/tmp/release-signing.gradle" ]; then
             cp /tmp/release-signing.gradle android/app/release-signing.gradle
             echo "Restored release-signing.gradle"
-          fi
-          # keystore'u geri yükle
-          if [ -f "/tmp/keystore.jks" ]; then
-            mkdir -p android/app
-            cp /tmp/keystore.jks android/app/keystore.jks
-            echo "Restored keystore.jks"
           fi
 
       - name: Generate app icons from login.png
@@ -196,35 +183,55 @@ jobs:
           echo "=== Patched AndroidManifest.xml ==="
           cat "$MANIFEST"
 
-      - name: Set dynamic versionCode (github.run_number) and versionName 1.0.7
+      - name: Set dynamic versionCode (github.run_number), versionName 1.0.7 & Play Billing
         run: |
           BG="frontend/android/app/build.gradle"
           if [ -f "$BG" ]; then
             sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" "$BG"
             sed -i 's/versionName "[^"]*"/versionName "1.0.7"/' "$BG"
-            echo "build.gradle: $(grep -E 'version(Name|Code)' $BG)"
+            if ! grep -q "com.android.billingclient:billing" "$BG"; then
+              sed -i "/dependencies {/a \    implementation 'com.android.billingclient:billing:7.1.1'" "$BG"
+            fi
+            echo "build.gradle: $(grep -E 'version(Name|Code)|billingclient' $BG)"
           else
             echo "WARNING: app/build.gradle not found"
           fi
 
-      - name: Setup signing key (create if missing)
+      - name: Setup signing key (from secrets)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          umask 077
           KEYSTORE="frontend/android/app/keystore.jks"
-          if [ -f "$KEYSTORE" ]; then
-            echo "Keystore already exists — reusing"
-          else
-            echo "Generating new keystore..."
-            keytool -genkey -v -keystore "$KEYSTORE" \
-              -alias sea_pirates -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass seapirates -keypass seapirates \
-              -dname "CN=SeaPirates, OU=Dev, O=SeaPirates, L=Istanbul, ST=Istanbul, C=TR"
-            echo "New keystore created"
-          fi
-          echo "storePassword=seapirates" > frontend/android/key.properties
-          echo "keyPassword=seapirates" >> frontend/android/key.properties
+          mkdir -p frontend/android/app
 
-          echo "storeFile=keystore.jks" >> frontend/android/key.properties
-          echo "keyAlias=sea_pirates" >> frontend/android/key.properties
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+            echo "Keystore decoded from ANDROID_KEYSTORE_BASE64 secret"
+          elif [ -f "$KEYSTORE" ]; then
+            echo "::warning::Keystore repodan kullanılıyor. Güvenlik için ANDROID_KEYSTORE_BASE64 secret'ı ekleyin."
+          else
+            echo "ERROR: Keystore bulunamadı. ANDROID_KEYSTORE_BASE64 secret'ı tanımlayın."
+            exit 1
+          fi
+
+          if [ -z "$STORE_PASSWORD" ]; then
+            echo "::warning::ANDROID_KEYSTORE_PASSWORD tanımlı değil, eski varsayılan kullanılıyor."
+            STORE_PASSWORD="seapirates"
+          fi
+          if [ -z "$KEY_PASSWORD" ]; then
+            KEY_PASSWORD="$STORE_PASSWORD"
+          fi
+          if [ -z "$KEY_ALIAS" ]; then
+            KEY_ALIAS="sea_pirates"
+          fi
+
+          printf 'storePassword=%s\nkeyPassword=%s\nstoreFile=keystore.jks\nkeyAlias=%s\n' \
+            "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > frontend/android/key.properties
+          chmod 600 frontend/android/key.properties
 
           echo "Injecting signing config into build.gradle..."
           node frontend/scripts/inject-signing.js
@@ -261,9 +268,14 @@ jobs:
           fi
 
       - name: Extract certificate PEM for Play Console
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          keytool -exportcert -alias sea_pirates -keystore frontend/android/app/keystore.jks \
-            -storepass seapirates -rfc -file frontend/android/app/upload_certificate.pem
+          if [ -z "$STORE_PASSWORD" ]; then STORE_PASSWORD="seapirates"; fi
+          if [ -z "$KEY_ALIAS" ]; then KEY_ALIAS="sea_pirates"; fi
+          keytool -exportcert -alias "$KEY_ALIAS" -keystore frontend/android/app/keystore.jks \
+            -storepass "$STORE_PASSWORD" -rfc -file frontend/android/app/upload_certificate.pem
           echo "=== Upload Certificate (PEM) ==="
           cat frontend/android/app/upload_certificate.pem
           echo "=== PEM saved ==="
@@ -274,7 +286,6 @@ jobs:
           if-no-files-found: error
           path: |
             frontend/android/app/build/outputs/bundle/release/app-release.aab
-            frontend/android/app/keystore.jks
             frontend/playstore-icon.png
 
       - name: Upload signing certificate separately

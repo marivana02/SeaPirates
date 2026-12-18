@@ -35,6 +35,10 @@ const compatBlock = `
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
 `;
 
+if (!xml.includes('com.android.vending.BILLING')) {
+  xml = xml.replace('</manifest>', '    <uses-permission android:name="com.android.vending.BILLING" />\n</manifest>');
+}
+
 if (!xml.includes('<supports-screens')) {
   xml = xml.replace('</manifest>', compatBlock + '</manifest>');
 }
