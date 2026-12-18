@@ -203,7 +203,7 @@ jobs:
             sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/" "$BG"
             sed -i 's/versionName "[^"]*"/versionName "1.0.7"/' "$BG"
             if ! grep -q "com.android.billingclient:billing" "$BG"; then
-              sed -i "/dependencies {/a \    implementation 'com.android.billingclient:billing:7.1.1'" "$BG"
+              sed -i "/dependencies {/a \    implementation 'com.android.billingclient:billing:8.3.0'" "$BG"
             fi
             echo "build.gradle: $(grep -E 'version(Name|Code)|billingclient' $BG)"
           else
