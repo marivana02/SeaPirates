@@ -5,6 +5,11 @@ const authMiddleware = require('../middleware/auth');
 const { STARTER_PACKS } = require('../config/starterPacks');
 
 router.post('/buy', authMiddleware, async (req, res) => {
+  // Güvenlik: Gerçek para ile satılan başlangıç paketleri yalnızca doğrulanmış Google Play Billing makbuzuyla verilir!
+  return res.status(403).json({
+    code: 'PAYMENT_VERIFICATION_REQUIRED',
+    error: 'Google Play ödeme doğrulaması olmadan bu paket alınamaz.'
+  });
   const { packId } = req.body;
   const playerId = req.player.id;
 

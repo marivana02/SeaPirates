@@ -1,7 +1,7 @@
 const VIP_PRICES = {
-  7:  { TRY: 99,  USD: 3,    EUR: 2.5 },
-  30: { TRY: 249, USD: 8,    EUR: 7 },
-  90: { TRY: 599, USD: 18,   EUR: 15 }
+  7:  { productId: 'vip_7day',  TRY: 99,  USD: 3,    EUR: 2.5 },
+  30: { productId: 'vip_30day', TRY: 249, USD: 8,    EUR: 7 },
+  90: { productId: 'vip_90day', TRY: 599, USD: 18,   EUR: 15 }
 };
 
 const CURRENCIES = {

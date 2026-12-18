@@ -1,7 +1,8 @@
 const STARTER_PACKS = {
   basic: {
     id: 'basic',
-    name: 'Başlangıç Paketi',
+    productId: 'starter_basic',
+    name: 'Tayfa Paketi',
     price: { TRY: 100, USD: 3, EUR: 2.5 },
     items: {
       gold: 10000,
@@ -13,7 +14,8 @@ const STARTER_PACKS = {
   },
   medium: {
     id: 'medium',
-    name: 'Korsan Destek Paketi',
+    productId: 'starter_medium',
+    name: 'Korsan Kaptanı Paketi',
     price: { TRY: 300, USD: 9, EUR: 8 },
     items: {
       gold: 30000,
@@ -25,7 +27,8 @@ const STARTER_PACKS = {
   },
   premium: {
     id: 'premium',
-    name: 'Kaptan Paketi',
+    productId: 'starter_premium',
+    name: 'Deniz Lordu Paketi',
     price: { TRY: 600, USD: 18, EUR: 16 },
     items: {
       gold: 75000,
